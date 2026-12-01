@@ -7,11 +7,13 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from app.reader.urls import passage_link
+from app.services.lecture_links import render_footer_html
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 _FONT_HREF = (
     "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:"
-    "ital,wght@0,400;0,500;1,400&family=Marcellus&display=swap"
+    "ital,wght@0,400;0,500;1,400&family=Marcellus&family=Special+Elite"
+    "&display=swap"
 )
 
 
@@ -176,6 +178,7 @@ def render_chapter_html(
     lecture_datum: str | None = None,
     lecture_title: str | None = None,
     lecture_reihe: str | None = None,
+    footer_links: list[dict[str, str]] | None = None,
 ) -> str:
     paragraphs = list(paragraphs)
     author = (source_author or "").strip()
@@ -227,9 +230,21 @@ def render_chapter_html(
             num_html = (
                 f'<a class="p-num" href="#{pid_attr}">{html.escape(str(num))}|</a>'
             )
+        images_html = ""
+        ann = _as_annotations(para.get("annotations"))
+        for img in ann.get("images_after") or []:
+            src = html.escape(str(img.get("src") or ""), quote=True)
+            alt = html.escape(str(img.get("alt") or "Tafelzeichnung"), quote=True)
+            if src:
+                images_html += (
+                    f'\n  <figure class="book-drawing">'
+                    f'<img src="{src}" alt="{alt}" loading="lazy" />'
+                    f"</figure>"
+                )
         body_parts.append(
             f'<section class="{classes}" id="{pid_attr}">\n'
-            f'  <p class="book-paragraph-text">{num_html}{body_html}</p>\n'
+            f'  <p class="book-paragraph-text">{num_html}{body_html}</p>'
+            f"{images_html}\n"
             f"</section>"
         )
 
@@ -242,6 +257,10 @@ def render_chapter_html(
     passage_attr = ""
     if target:
         passage_attr = f' data-passage-id="{html.escape(target, quote=True)}"'
+
+    footer = ""
+    if (source_type or "").strip().lower() == "lecture":
+        footer = render_footer_html(list(footer_links or []))
 
     return f"""\
 <!DOCTYPE html>
@@ -266,6 +285,7 @@ def render_chapter_html(
 </header>
 <main class="book-main">
   {chr(10).join(body_parts)}
+{footer}
 </main>
 {js_tag}
 </body>

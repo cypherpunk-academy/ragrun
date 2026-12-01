@@ -65,6 +65,7 @@ main {
   max-width: var(--text-width);
   margin: 0 auto;
   padding: var(--page-padding-block) var(--page-padding-inline) calc(var(--page-padding-block) * 2);
+  overflow: visible;
 }
 
 h1, h2, h3 {
@@ -187,6 +188,141 @@ i, em { color: var(--italics-color); font-style: italic; }
 
 .book-paragraph {
   scroll-margin-top: 4.75rem;
+}
+
+.book-drawing {
+  margin: 1rem 0;
+  text-align: center;
+}
+.book-drawing img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.book-footer {
+  /* Half of the former manuscript size (~0.95em of body).
+     Lives inside main → same left edge as body text; may extend right. */
+  --footer-type: 0.475em;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  margin: 2.5rem 0 0;
+  padding: 1.5rem 0 2.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent);
+  font-size: var(--footer-type);
+  line-height: 1.45;
+  text-align: left;
+  overflow: visible;
+}
+.book-footer-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+.book-footer-item {
+  margin: 0;
+  padding: 0;
+  width: auto;
+  max-width: none;
+  text-align: left;
+}
+.book-footer-item a {
+  color: inherit;
+  text-decoration: none;
+  font-size: 1em;
+  justify-content: flex-start;
+  text-align: left;
+  margin: 0;
+  padding: 0;
+}
+.book-footer-item a:hover {
+  opacity: 0.8;
+}
+
+/* Shop — Marcellus / Anthro display */
+.book-footer-shop a {
+  font-family: var(--header-font-family);
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 0.35rem 0.65rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.book-footer-shop-title {
+  font-weight: 400;
+}
+.book-footer-shop-ga {
+  opacity: 0.72;
+}
+.book-footer-shop-cta {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* anthroposophy.ai — one line, may use full page width */
+.book-footer-crumb {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  max-width: none;
+  overflow: visible;
+}
+.book-footer-crumb-brand {
+  font-weight: 700;
+  color: var(--foreground);
+  flex-shrink: 0;
+}
+.book-footer-crumb-part {
+  font-weight: 400;
+  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  flex-shrink: 0;
+}
+.book-footer-crumb-sep {
+  color: color-mix(in srgb, var(--foreground) 35%, transparent);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+/* Manuscripts / drawings — typewriter + thumb */
+.book-footer-ms a,
+.book-footer-drawing a {
+  font-family: "Special Elite", "Courier Prime", "Courier New", monospace;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  letter-spacing: 0.03em;
+}
+.book-footer-thumb {
+  width: 2.4em;
+  height: 3.1em;
+  object-fit: contain;
+  object-position: center top;
+  border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  background: #fff;
+  flex-shrink: 0;
+}
+.book-footer-drawing .book-footer-thumb {
+  width: 6.2em;
+  height: 4.8em;
+  object-fit: contain;
+  object-position: center;
+  background: #fff;
+}
+.book-footer-media-label {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 .book-paragraph:target,
 .book-paragraph.is-target {
