@@ -73,9 +73,10 @@ def format_zitierform(
     parts: list[str] = [title]
     if chapter:
         parts.append(chapter)
-    if num > 0:
-        parts.append(f"¶{num}")
-    return ", ".join(parts) + "."
+    result = ", ".join(parts)
+    if not result.endswith("."):
+        result += "."
+    return result
 
 
 def row_to_citation(row: _CITationRow, *, include_paragraph: bool = True) -> dict[str, Any]:
@@ -92,11 +93,14 @@ def row_to_citation(row: _CITationRow, *, include_paragraph: bool = True) -> dic
         ort = str(row.get("lecture_ort") or "").strip()
         datum = str(row.get("lecture_datum") or "").strip()
 
-    zitier = format_zitierform(
-        band,
-        segment_title,
-        paragraph_number if include_paragraph else None,
-    )
+    if segment_kind == "vortrag" and ort and datum:
+        zitier = f"{ort}, {datum}."
+    else:
+        zitier = format_zitierform(
+            band,
+            segment_title,
+            paragraph_number if include_paragraph else None,
+        )
     return {
         "paragraph_id": pid,
         "band": band,
