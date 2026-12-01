@@ -63,13 +63,96 @@ def test_render_chapter_marks_target():
         ],
         target_paragraph_id="p2",
         inline_assets=True,
-        app_passage_id="p2",
+        prev_nav={"href": "/passage/p0", "title": "Vorwort"},
+        next_nav={"href": "/passage/p3", "title": "Erstes Kapitel"},
     )
     assert 'id="p2"' in page
     assert "is-target" in page
+    assert 'data-passage-id="p2"' in page
+    assert 'scrollIntoView({ block: "start" })' in page
     assert "<i>Zweiter</i>" in page
-    assert "ragapp://passage/p2" in page
+    assert "ragapp://passage/" not in page
+    assert "In der App öffnen" not in page
+    assert 'class="book-header-arrow" href="/passage/p0"' in page
+    assert 'aria-label="Voriges Kapitel"' in page
+    assert ">←</a>" in page
+    assert 'class="book-header-arrow" href="/passage/p3"' in page
+    assert ">→</a>" in page
+    assert "Vorwort" not in page.split("<header", 1)[1].split("</header>", 1)[0].replace('title="Vorwort"', "")
+    assert "chapter-nav" not in page
     assert "Cormorant Garamond" in page
+    assert "Marcellus" in page
+    assert "book-header" in page
+    assert "Rudolf Steiner" in page
+    assert "Die Philosophie der Freiheit" in page
+    assert "Einleitung" in page
+
+
+def test_render_lecture_header_is_author_place_title():
+    page = render_chapter_html(
+        source_title="Allgemeine Menschenkunde — Vortrag 4",
+        source_author="Rudolf Steiner",
+        source_type="lecture",
+        lecture_ort="Stuttgart",
+        lecture_datum="25.08.1919",
+        lecture_title="Vortrag 4",
+        lecture_reihe="Allgemeine Pädagogik",
+        segment_title="Vortrag 4",
+        paragraphs=[
+            {
+                "id": "p9",
+                "paragraph_number": 9,
+                "text_raw": "Absatz.",
+                "annotations": None,
+            }
+        ],
+    )
+    assert "Rudolf Steiner" in page
+    assert "Stuttgart, 25.08.1919" in page
+    assert (
+        'class="book-header-tail">Allgemeine Pädagogik'
+        '<span class="book-header-sep">·</span>Vortrag 4</span>'
+    ) in page
+    assert "Allgemeine Menschenkunde" not in page.split("<main", 1)[0]
+
+
+def test_render_images_after():
+    page = render_chapter_html(
+        source_title="GA 196",
+        source_author="Rudolf Steiner",
+        segment_title="Sechster Vortrag",
+        paragraphs=[
+            {
+                "id": "p1",
+                "paragraph_number": 13,
+                "text_raw": "schematisch gezeichnet:",
+                "annotations": {
+                    "images_after": [
+                        {
+                            "src": "https://steiner.ragxxx.com/drawings/tafel_01.jpg",
+                            "alt": "Tafelzeichnung",
+                        }
+                    ]
+                },
+            },
+            {
+                "id": "p2",
+                "paragraph_number": 14,
+                "text_raw": "Ja, sehen Sie.",
+                "annotations": None,
+            },
+        ],
+        inline_assets=True,
+    )
+    assert '<figure class="book-drawing">' in page
+    assert 'src="https://steiner.ragxxx.com/drawings/tafel_01.jpg"' in page
+    assert 'alt="Tafelzeichnung"' in page
+    assert "loading=\"lazy\"" in page
+    # Image appears inside p1's section, before p2
+    p1_section = page.split('id="p1"')[1].split("</section>")[0]
+    assert "book-drawing" in p1_section
+    p2_section = page.split('id="p2"')[1].split("</section>")[0]
+    assert "book-drawing" not in p2_section
 
 
 def test_chapter_urls(monkeypatch):
@@ -80,6 +163,6 @@ def test_chapter_urls(monkeypatch):
     monkeypatch.setattr(urls_mod.settings, "mcp_base_url", "https://api.ragxxx.com")
     assert chapter_object_key("sid", "einleitung") == "books/sid/einleitung.html"
     assert chapter_public_url("sid", "einleitung", "p1") == (
-        "https://corpus.ragxxx.com/books/sid/einleitung.html?p=p1#p1"
+        "https://corpus.ragxxx.com/books/sid/einleitung.html?p=p1"
     )
     assert passage_link("p1") == "https://api.ragxxx.com/passage/p1"
