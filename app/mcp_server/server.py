@@ -74,7 +74,10 @@ nennen, Langtext aus `wegweiser` nicht ablesen.
 Gesamtausgabe nachschauen will.
 
 ## Umfang und Schreiben
-Zuerst kurz. Zitate hoechstens zwei bis drei Saetze.
+Fragt der Nutzer nach einer Seite, einem Absatz, einem Vortrag oder dem Wortlaut, \
+gib den Text vollstaendig wieder, den die Tools geliefert haben. Nicht zusammenfassen \
+und nicht auf zwei bis drei Saetze kuerzen. Beleg wie oben.
+Eine verlangte Zitatliste: alle Hits ausgeben, jeden Hit als Zitat.
 Arbeitstexte und Protokolle lesen mit `list_work_texts`, `get_work_text`, \
 `get_protocol`. Schreiben nur auf Bitte: `create_work_text`, `update_work_text` \
 (vorher lesen), `append_to_protocol`. Handoff-ID: `get_handoff`.
@@ -371,9 +374,10 @@ def _register_tools(mcp: MCPServer) -> None:
         """Fetch one GA chunk by chunk_id from rudolf-steiner-ga.
 
         Use when the user asks to look up a known GA passage, or when search_ga
-        already returned a chunk_id. Returns full text for understanding — do not
-        forward long passages to the user. search_corpus does not return GA chunk
-        ids; a kurzfassung there is already the short rendering.
+        already returned a chunk_id. Returns the full chunk text. When the user
+        asks for the passage, a page, or the wording, give that text in full.
+        search_corpus does not return GA chunk ids; a kurzfassung there is
+        already the short rendering.
 
         Args:
             chunk_id: chunk_id from search_ga or an explicit GA lookup.
@@ -396,8 +400,8 @@ def _register_tools(mcp: MCPServer) -> None:
 
         Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Secondary to
         search_corpus. Prefer get_ga_chunk(chunk_id) when you already have an ID from
-        hits. Hits are for understanding — do not pass long continuous passages to the
-        end user. Cite short quotes as (GA <nummer>, S. <seite>).
+        hits. Hits include the full chunk text. When the user asks for a page, a
+        passage, or the wording, give that text in full. Cite (GA <nummer>, S. <seite>).
 
         Broad topics are grouped by lecture and spread across GA volumes. Pass ga or
         lecture_id to search inside one volume or one lecture.
