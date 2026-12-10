@@ -1,0 +1,11 @@
+# Marco — Archäologische Belege für Simson und die Philister
+
+- Autor: Marco
+- Thema: Archäologische Belege für Simson und die Philister
+- Titel: TikTok video #7711450929463086368
+- URL: https://www.tiktok.com/@bibel.wissenschaft/video/7711450929463086368?_r=1&_t=ZG-9BfTQscARh1
+- Kurzlink: https://vm.tiktok.com/ZGdXwyJ1y/
+- Job: 6c1c006d-3475-478e-96d5-15f55016edc7
+- Erfasst: 2026-11-24T08:51:08+00:00
+
+Im letzten Video haben wir uns archäologische Belege für die in der Bibel erwähnten Filisterstätte in Palästina nahe der Mittelmeerküste angeschaut. Das Volk der Filister unterdrückte die Israeliten für lange Zeit. Deshalb sandte Gott den Richter Simpson aus seinem Stamm Dan. Dieser sollte anfangen, das Volk Israel aus der Hand der Filister zu retten. Simpson war vom Geist des Herrn erfüllt, der ihm übermenschliche Kraft verlieh. Richter 14, Vers 5-6 berichtet, dass dem Simson ein junger brüllender Löwe bei den Weinbergen Timnats begegnete, den er ohne Waffen zerriss. In der Gegend von Betchemesh wurde ein Steinsiegel entdeckt, auf dem vermutlich ein Mensch und ein großes Tier dargestellt sind. Manche Forscher deuten das Tier als einen Löwen. Jedoch ist umstritten, ob das Siegel eine Kampfszene darstellt und ob ein Zusammenhang mit Simson aus Richter 14 besteht. Immerhin liegt der Fundort Beit Shemesh nahe Timnat, dem biblischen Ort des Geschehens. Das Siegel wird auf das 12. bis 11. Jahrhundert vor Christus datiert, also ungefähr auf die Epoche, in der Simpson nach biblischer Chronologie lebte. Laut Richter 16, 29 bis 31 brachte Simpson den Dagontempel in Gaza zum Einsturz, in dem er sich mit seinen Händen gegen die zwei Mittelsäulen stemmte, wobei er selbst zusammen mit vielen tausend Filistern starb. Beim Tempel von Tel Kasile nahe dem heutigen Tel Aviv entdeckten Archäologen auf der Mittelachse des Gebäudes zwei runde Steinzockel mit Spuren von Holzsäulen, die das Dach stützten. Diese beiden Säulen waren etwa zwei Meter voneinander entfernt. Der Ausgräber Amihai Mazar hielt es für möglich, die Säulen mit ausgestreckten Armen zu erreichen. Auch wenn der biblische Dagon-Tempel hingegen in Gaza stand, zeigt der Fund zumindest, dass die Bauweise aus Richter 16 unter dem Filistervolk praktiziert wurde. Im nächsten Video schauen wir uns die Herkunft der Filista an.

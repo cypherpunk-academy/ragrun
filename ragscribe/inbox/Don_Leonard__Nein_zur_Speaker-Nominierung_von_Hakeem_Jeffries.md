@@ -1,0 +1,11 @@
+# Don Leonard — Nein zur Speaker-Nominierung von Hakeem Jeffries
+
+- Autor: Don Leonard
+- Thema: Nein zur Speaker-Nominierung von Hakeem Jeffries
+- Titel: Today I voted NO on Hakeem Jeffries for Speaker. We can’t rebuild tru...
+- URL: https://www.tiktok.com/@donforohio/video/7709600812602969374?_r=1&_t=ZG-9BWINW6ppFg
+- Kurzlink: https://vm.tiktok.com/ZGdXgCjns/
+- Job: fcf35c50-3266-4d00-8151-fae196e8177e
+- Erfasst: 2026-11-18T23:14:35+00:00
+
+Hey guys, Don Leonard here, congressman-elect from Ohio's 15th district. Today we took a vote to nominate Hakeem Jeffries to be the speaker of the U.S. House representing the Democratic Party and I voted no in that nomination proceeding. The reasons why I do that are named in a letter that I'm sending to the leader so that he can review that over the next six weeks such that when we take the final vote to seat the speaker in early January, I hope that we have come to some kind of resolution. Leader, my constituents and I believe that until money from corporations, billionaires, foreign lobbies, and other special interests are purged from our democracy, serious fixes to healthcare, home ownership, childcare, or the affordability of aging will not be possible. As we discussed, among my constituents, your brand is synonymous with the corrupting influence of money in politics, from corporations to the Israeli lobby. It is my firm belief that breaking with the past establishment practices is what is needed to begin repairing your brand and rebuilding trust between democratic leadership and the American people. This is why we called on you to publicly dedicate your first term as speaker to taking back our government through ratification of a 28th Amendment that brings a full and permanent indecision united and calling a vote on ongoing US military aid in cooperation with Israel. That's what we're asking the leader to do. That's what we believe will set them up to succeed as the Speaker of the House in beginning the long, slow process of rebuilding trust between the Democratic brand and the American people like the fine folks of Ohio's 15th District that sent me here. I'm staying true to my word on that, and I'm hopeful that the leader will rise to this occasion.

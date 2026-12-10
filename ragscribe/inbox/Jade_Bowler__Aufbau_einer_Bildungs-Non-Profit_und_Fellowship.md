@@ -1,0 +1,11 @@
+# Jade Bowler — Aufbau einer Bildungs-Non-Profit und Fellowship
+
+- Autor: Jade Bowler
+- Thema: Aufbau einer Bildungs-Non-Profit und Fellowship
+- Titel: Apply for our Pilot Fellowship!! Link in my bio 📚
+- URL: https://www.tiktok.com/@unjadedjade/video/7698807112335494423?_r=1&_t=ZG-9Bj40hAUB6n
+- Kurzlink: https://vm.tiktok.com/ZGd41CkHA/
+- Job: b456f15d-8dc4-42fe-8275-e4f88dafad6b
+- Erfasst: 2026-11-26T11:32:48+00:00
+
+Life update, I'm building a non-profit. Because I spent my last year trying to answer the question, how do we improve the education system, which took me from working in schools to speaking to hundreds of teachers and policy makers, even both education secretaries, and when I was in all these spaces I realised something. Know whose voice is never involved in conversations shaping the future of education? Students. And I thought, hmm, that's a bit weird, especially given that students are kind of the main people in education. So I started asking, why? Why will you gather 150 education ministers, but not have someone younger than 30 in the room? Why will you happily throw a 15 year old from a local school onto a panel, but not let them redesign the GCSEs with you? And I realised two things. It's very hard for institutions to find a really representative group of students and to deal with all these safeguarding logistics. But most importantly, students actually aren't equipped to have these conversations they haven't been taught how the education system works how it came to be what it is and when no one is showing you alternatives it is really hard to imagine something better so i thought wait is anyone doing anything about this i spent months talking to amazing non-profit leaders there's so many things for climate but there's kind of nothing for education. So I decided to build it. Fast forward the most intense month of my life and we are hosting our first ever five week pilot cohort of the fellowship starting in mid November for 18 to 19 year olds in England who are passionate about the future of education. Guys, I need your help. If you know someone, your sibling, your child, you, who wants to come on a fully funded fellowship to learn how to change the education system and then to work on the projects doing that, this is for you. Apply with the link in my bio.

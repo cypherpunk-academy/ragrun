@@ -781,6 +781,19 @@ async def app_search(
 
 _QUOTES_KINDS = frozenset({"author", "quoted"})
 
+_QUOTE_LIST_FILLERS = frozenset(
+    {
+        "zitat",
+        "zitate",
+        "quote",
+        "quotes",
+        "zitat aus",
+        "zitate aus",
+        "quote from",
+        "quotes from",
+    }
+)
+
 
 def _normalize_author_key(name: str) -> str:
     return " ".join((name or "").split()).strip().lower()
@@ -817,6 +830,57 @@ def _extract_span_text(text_raw: str, span: dict[str, Any]) -> str:
     if start < 0 or end <= start or end > len(text_raw):
         return ""
     return strip_soft_hyphens(text_raw[start:end].strip())
+
+
+def _evenly_sample(items: list[Any], k: int) -> list[Any]:
+    """Pick ``k`` distinct items spaced evenly through reading order."""
+    n = len(items)
+    if k <= 0 or n == 0:
+        return []
+    if k >= n:
+        return list(items)
+    return [items[(i * n) // k] for i in range(k)]
+
+
+def _query_is_theme_free(query: str, book_title: str) -> bool:
+    """True when the query is empty, a list filler, or only restates the book title."""
+    q = _normalize_author_key(query)
+    if not q:
+        return True
+    if q in _QUOTE_LIST_FILLERS:
+        return True
+    title = _normalize_author_key(book_title)
+    if not title:
+        return False
+    if q == title or q in title or title in q:
+        return True
+    # "zitate philosophie der freiheit" / "quotes from die philosophie…"
+    for prefix in (
+        "zitate aus ",
+        "zitat aus ",
+        "zitate ",
+        "zitat ",
+        "quotes from ",
+        "quote from ",
+        "quotes ",
+        "quote ",
+    ):
+        if q.startswith(prefix):
+            rest = q[len(prefix) :].strip()
+            if rest and (rest == title or rest in title or title in rest):
+                return True
+    return False
+
+
+def _slim_quote_hits(hits: list[dict[str, Any]], k: int) -> list[dict[str, Any]]:
+    return [
+        {
+            "author": h["author"],
+            "text": h["text"],
+            "return_url": h["return_url"],
+        }
+        for h in hits[:k]
+    ]
 
 
 async def _load_quote_marks_and_book_authors(
@@ -891,6 +955,160 @@ async def _load_paragraph_texts(
     return await asyncio.to_thread(_query)
 
 
+async def resolve_catalog_quote_books(
+    *,
+    book: str,
+    quotes_kind: str,
+    engine: Engine,
+) -> list[dict[str, str]]:
+    """Match body chunks with quote marks by source_title ILIKE.
+
+    Returns ``[{title, source_id}, …]``. Prefer a single case-insensitive exact
+    title when several ILIKE hits exist.
+    """
+    kind = (quotes_kind or "").strip().lower()
+    needle = (book or "").strip()
+    if kind not in _QUOTES_KINDS or not needle or len(needle) < _MIN_TITLE_TRIGRAM_LEN:
+        return []
+
+    def _query() -> list[dict[str, str]]:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    """
+                    SELECT DISTINCT
+                           trim(c.metadata->>'source_title') AS title,
+                           c.source_id::text AS source_id
+                    FROM rag_chunks c
+                    WHERE c.deprecated_at IS NULL
+                      AND c.chunk_type = ANY(:types)
+                      AND c.metadata->>'quotes' = :kind
+                      AND jsonb_typeof(c.metadata->'quote_marks') = 'array'
+                      AND jsonb_array_length(c.metadata->'quote_marks') > 0
+                      AND c.metadata->>'source_title' ILIKE :q
+                    ORDER BY 1, 2
+                    """
+                ),
+                {
+                    "types": list(_BODY_CHUNK_TYPES),
+                    "kind": kind,
+                    "q": f"%{needle}%",
+                },
+            ).mappings().all()
+        return [
+            {
+                "title": str(r["title"]).strip(),
+                "source_id": str(r["source_id"]).strip(),
+            }
+            for r in rows
+            if r.get("title") and r.get("source_id")
+        ]
+
+    candidates = await asyncio.to_thread(_query)
+    if len(candidates) <= 1:
+        return candidates
+    exact_key = _normalize_author_key(needle)
+    exact = [
+        c
+        for c in candidates
+        if _normalize_author_key(c["title"]) == exact_key
+    ]
+    if len(exact) == 1:
+        return exact
+    # Same title, one source_id preferred; multiple source_ids stay ambiguous.
+    by_title: dict[str, list[dict[str, str]]] = {}
+    for c in candidates:
+        by_title.setdefault(_normalize_author_key(c["title"]), []).append(c)
+    if len(by_title) == 1:
+        group = next(iter(by_title.values()))
+        if len(group) == 1:
+            return group
+    return candidates
+
+
+async def _load_ordered_marks_for_book(
+    *,
+    source_id: str,
+    quotes_kind: str,
+    engine: Engine,
+) -> list[tuple[dict[str, Any], str]]:
+    """Reading-order marks for one work: ``[(mark, mark_author), …]``, deduped by id."""
+
+    kind = (quotes_kind or "").strip().lower()
+    sid = (source_id or "").strip()
+    if kind not in _QUOTES_KINDS or not sid:
+        return []
+
+    def _query() -> list[dict[str, Any]]:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    """
+                    SELECT chunk_id::text AS chunk_id,
+                           COALESCE(metadata->>'author', '') AS book_author,
+                           COALESCE((metadata->>'segment_index')::int, 0) AS segment_index,
+                           COALESCE((metadata->>'paragraph')::int, 0) AS paragraph,
+                           CASE
+                             WHEN jsonb_typeof(metadata->'quote_marks') = 'array'
+                               THEN metadata->'quote_marks'
+                             ELSE '[]'::jsonb
+                           END AS quote_marks
+                    FROM rag_chunks
+                    WHERE source_id = :sid
+                      AND deprecated_at IS NULL
+                      AND chunk_type = ANY(:types)
+                      AND metadata->>'quotes' = :kind
+                      AND jsonb_typeof(metadata->'quote_marks') = 'array'
+                      AND jsonb_array_length(metadata->'quote_marks') > 0
+                    ORDER BY
+                      COALESCE((metadata->>'segment_index')::int, 0),
+                      COALESCE((metadata->>'paragraph')::int, 0),
+                      chunk_id
+                    """
+                ),
+                {
+                    "sid": sid,
+                    "types": list(_BODY_CHUNK_TYPES),
+                    "kind": kind,
+                },
+            ).mappings().all()
+        return [dict(r) for r in rows]
+
+    rows = await asyncio.to_thread(_query)
+    pending: list[tuple[int, int, int, dict[str, Any], str]] = []
+    for row in rows:
+        book_author = str(row.get("book_author") or "").strip()
+        seg = int(row.get("segment_index") or 0)
+        para = int(row.get("paragraph") or 0)
+        marks = _normalize_catalog_quotes(row.get("quote_marks")) or []
+        for mark in marks:
+            mark_author = str(mark.get("author") or "").strip()
+            if not mark_author:
+                continue
+            if not _mark_matches_quotes_kind(mark_author, book_author, kind):
+                continue
+            span = mark.get("span")
+            if not isinstance(span, dict):
+                continue
+            try:
+                start = int(span["start"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            pending.append((seg, para, start, mark, mark_author))
+
+    pending.sort(key=lambda t: (t[0], t[1], t[2], str(t[3].get("id") or "")))
+    out: list[tuple[dict[str, Any], str]] = []
+    seen_ids: set[str] = set()
+    for _seg, _para, _start, mark, mark_author in pending:
+        mid = str(mark.get("id") or "").strip()
+        if mid and mid in seen_ids:
+            continue
+        if mid:
+            seen_ids.add(mid)
+        out.append((mark, mark_author))
+    return out
+
+
 async def list_catalog_quote_authors(
     *,
     quotes_kind: str,
@@ -934,22 +1152,69 @@ async def list_catalog_quote_authors(
     return await asyncio.to_thread(_query)
 
 
+async def _hits_from_marks(
+    pending: list[tuple[dict[str, Any], str]],
+    *,
+    engine: Engine,
+    author_filter: str | None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    from app.mcp_server.citation import passage_return_url
+
+    filtered: list[tuple[dict[str, Any], str]] = []
+    for mark, mark_author in pending:
+        if author_filter and not _authors_match(mark_author, author_filter):
+            continue
+        pid = str(mark.get("paragraph_id") or "").strip()
+        span = mark.get("span")
+        if not pid or not isinstance(span, dict):
+            continue
+        filtered.append((mark, mark_author))
+
+    texts = await _load_paragraph_texts(
+        [str(m.get("paragraph_id") or "") for m, _ in filtered],
+        engine,
+    )
+    hits: list[dict[str, Any]] = []
+    for mark, mark_author in filtered:
+        pid = str(mark.get("paragraph_id") or "").strip()
+        span = mark.get("span")
+        if not isinstance(span, dict):
+            continue
+        quote_text = _extract_span_text(texts.get(pid) or "", span)
+        if not quote_text:
+            continue
+        return_url = passage_return_url(pid)
+        if not return_url:
+            continue
+        hits.append(
+            {
+                "author": mark_author,
+                "text": quote_text,
+                "return_url": return_url,
+            }
+        )
+        if len(hits) >= limit:
+            break
+    return hits
+
+
 async def app_search_catalog_quotes(
     *,
     query: str,
     quotes_kind: str,
     author: str | None = None,
+    book: str | None = None,
     limit: int = 10,
     collection: str | None = None,
     engine: Engine | None = None,
 ) -> dict[str, Any]:
-    """Semantic search over body chunks that carry catalog quote marks.
+    """Search body chunks that carry catalog quote marks.
 
     Returns ``{hits: [{author, text, return_url}], authors: list|null}``.
-    When hits is empty, ``authors`` lists available mark authors for ``quotes_kind``.
+    With ``book=``, may return ``books`` when the title is missing or ambiguous.
+    When hits is empty (and no book filter), ``authors`` lists mark authors.
     """
-    from app.mcp_server.citation import passage_return_url
-
     kind = (quotes_kind or "").strip().lower()
     if kind not in _QUOTES_KINDS:
         return {
@@ -957,8 +1222,9 @@ async def app_search_catalog_quotes(
             "code": "invalid_quotes",
         }
 
+    book_filter = (book or "").strip() or None
     q = (query or "").strip()
-    if not q:
+    if not q and not book_filter:
         return {"error": "query is required", "code": "empty_query"}
 
     if engine is None:
@@ -966,8 +1232,48 @@ async def app_search_catalog_quotes(
 
     author_filter = (author or "").strip() or None
     k = max(1, min(int(limit), 20))
-    fetch_k = min(50, max(k * 3, k + 10))
 
+    resolved_source_id: str | None = None
+    resolved_title: str | None = None
+    if book_filter:
+        books = await resolve_catalog_quote_books(
+            book=book_filter,
+            quotes_kind=kind,
+            engine=engine,
+        )
+        if len(books) != 1:
+            return {
+                "hits": [],
+                "authors": None,
+                "books": [b["title"] for b in books],
+            }
+        resolved_source_id = books[0]["source_id"]
+        resolved_title = books[0]["title"]
+
+        if _query_is_theme_free(q, resolved_title):
+            ordered = await _load_ordered_marks_for_book(
+                source_id=resolved_source_id,
+                quotes_kind=kind,
+                engine=engine,
+            )
+            if author_filter:
+                ordered = [
+                    (m, a)
+                    for m, a in ordered
+                    if _authors_match(a, author_filter)
+                ]
+            sampled = _evenly_sample(ordered, k)
+            hits = await _hits_from_marks(
+                sampled,
+                engine=engine,
+                author_filter=None,
+                limit=k,
+            )
+            if hits:
+                return {"hits": _slim_quote_hits(hits, k), "authors": None, "books": None}
+            return {"hits": [], "authors": None, "books": [resolved_title]}
+
+    fetch_k = min(50, max(k * 3, k + 10))
     assistant_slug = settings.app_default_assistant_slug
     coll = (collection or "").strip() or load_assistant_rag_collection(assistant_slug)
     _prefix_passage, prefix_query = load_assistant_embedding_prefixes(assistant_slug)
@@ -975,9 +1281,19 @@ async def app_search_catalog_quotes(
     extra_must: list[dict[str, object]] = [
         {"key": "quotes", "match": {"value": kind}},
     ]
+    if resolved_source_id:
+        extra_must.append(
+            {"key": "source_id", "match": {"value": resolved_source_id}}
+        )
+
+    # Thematic path needs a non-empty query (guaranteed when theme-free was false,
+    # or when no book filter and empty query was already rejected).
+    search_q = q or (resolved_title or "")
+    if not search_q:
+        return {"error": "query is required", "code": "empty_query"}
 
     snippets = await hybrid_retrieve(
-        query=q,
+        query=search_q,
         k_dense=fetch_k,
         k_sparse=fetch_k,
         k_fused=fetch_k,
@@ -1007,10 +1323,8 @@ async def app_search_catalog_quotes(
             [c for c, _ in chunk_scores],
             engine,
         )
-        para_ids: list[str] = []
-        pending: list[tuple[float, dict[str, Any], str]] = []
-        # (score, mark, book_author) candidates before text load
-        for cid, score in chunk_scores:
+        pending: list[tuple[dict[str, Any], str]] = []
+        for cid, _score in chunk_scores:
             info = by_chunk.get(cid) or {}
             book_author = str(info.get("book_author") or "")
             marks = info.get("quote_marks") or []
@@ -1030,43 +1344,30 @@ async def app_search_catalog_quotes(
                 span = mark.get("span")
                 if not pid or not isinstance(span, dict):
                     continue
-                para_ids.append(pid)
-                pending.append((score, mark, mark_author))
+                pending.append((mark, mark_author))
 
-        texts = await _load_paragraph_texts(para_ids, engine)
-        for score, mark, mark_author in pending:
-            pid = str(mark.get("paragraph_id") or "").strip()
-            span = mark.get("span")
-            if not isinstance(span, dict):
-                continue
-            raw = texts.get(pid) or ""
-            quote_text = _extract_span_text(raw, span)
-            if not quote_text:
-                continue
-            return_url = passage_return_url(pid)
-            if not return_url:
-                continue
-            hits.append(
-                {
-                    "author": mark_author,
-                    "text": quote_text,
-                    "return_url": return_url,
-                    "_score": score,
-                }
-            )
-            if len(hits) >= k:
-                break
+        hits = await _hits_from_marks(
+            pending,
+            engine=engine,
+            author_filter=None,
+            limit=k,
+        )
 
     if hits:
-        slim = [
-            {
-                "author": h["author"],
-                "text": h["text"],
-                "return_url": h["return_url"],
-            }
-            for h in hits[:k]
-        ]
-        return {"hits": slim, "authors": None}
+        out: dict[str, Any] = {
+            "hits": _slim_quote_hits(hits, k),
+            "authors": None,
+        }
+        if book_filter:
+            out["books"] = None
+        return out
+
+    if book_filter:
+        return {
+            "hits": [],
+            "authors": None,
+            "books": [resolved_title] if resolved_title else [],
+        }
 
     authors = await list_catalog_quote_authors(quotes_kind=kind, engine=engine)
     return {"hits": [], "authors": authors}

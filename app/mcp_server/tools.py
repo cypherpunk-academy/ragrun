@@ -28,6 +28,7 @@ from app.services.app_search_service import (
     app_search_catalog_quotes,
 )
 from app.services.corpus_search_policy import is_augment_hit, is_original_hit
+from app.services.lecture_links import build_lecture_links, drawing_links
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,10 @@ _CHUNK_ID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
 )
+# Written for Philo, following Steiner — not a Steiner quotation.
+_CURATED_ZITIERFORM = (
+    "Kuratiert für Philo von Freisinn, im Anschluss an Rudolf Steiner."
+)
 
 
 def _mcp_text(t: str | None) -> str:
@@ -59,6 +64,23 @@ def _mcp_text(t: str | None) -> str:
     from app.utils.text_utils import strip_soft_hyphens
 
     return strip_soft_hyphens(t or "")
+
+
+def _curated_text_citation(item: Mapping[str, Any]) -> dict[str, Any]:
+    """Beleg for a curated_text hit. No return_url — the model must not invent a link."""
+    title = str(item.get("segment_title") or item.get("title") or "").strip()
+    zitier = f"{title}. {_CURATED_ZITIERFORM}" if title else _CURATED_ZITIERFORM
+    return {
+        "paragraph_id": "",
+        "band": title or "Philo von Freisinn",
+        "segment_kind": "kuratiert",
+        "segment_title": title,
+        "paragraph_number": 0,
+        "ort": "",
+        "datum": "",
+        "zitierform": zitier,
+        "return_url": "",
+    }
 
 
 def _snippet(t: str, limit: int = _SNIPPET_LIMIT) -> str:
@@ -190,7 +212,11 @@ async def _enrich_corpus_hits(
         if raw.get("references"):
             item["_raw_references"] = raw["references"]
 
-    pids = [str(i["paragraph_id"]) for i in items if i.get("paragraph_id")]
+    pids = [
+        str(i["paragraph_id"])
+        for i in items
+        if i.get("paragraph_id") and str(i.get("chunk_type") or "") != "curated_text"
+    ]
     citations = await asyncio.to_thread(fetch_citations_batch, engine, pids)
     for item in items:
         pid = item.get("paragraph_id")
@@ -217,8 +243,11 @@ async def _enrich_corpus_hits(
         item.pop("_raw_references", None)
         item.pop("parent_id", None)
         item.pop("source_index", None)
-        if str(item.get("chunk_type") or "") == "curated_text" and item.get("citation"):
-            item.pop("citation", None)
+        if str(item.get("chunk_type") or "") == "curated_text":
+            item.pop("paragraph_id", None)
+            item["citation"] = _curated_text_citation(item)
+
+    await _attach_drawing_links(items)
 
 
 def _get_user_id() -> str | None:
@@ -398,10 +427,24 @@ def _build_wegweiser(
         if val is not None and val != "":
             entry[key] = val
     if kuratiert:
-        for key in ("schlagsatz", "kurztext"):
-            val = meta.get(key)
-            if isinstance(val, str) and val.strip():
-                entry[key] = _snippet(val.strip(), limit=300)
+        raw_text = raw.get("text")
+        if not (isinstance(raw_text, str) and raw_text.strip()):
+            raw_text = meta.get("text")
+        if isinstance(raw_text, str) and raw_text.strip():
+            entry["text"] = _mcp_text(raw_text)
+    # References with begruendung so the model can judge whether to call search_corpus(ref=…)
+    refs = raw.get("references")
+    if isinstance(refs, list) and refs:
+        belege = []
+        for r in refs:
+            if not isinstance(r, dict):
+                continue
+            desc = r.get("description") or ""
+            cid = r.get("chunk_id") or ""
+            if desc and cid:
+                belege.append({"ref": cid, "begruendung": _snippet(str(desc), limit=120)})
+        if belege:
+            entry["belege"] = belege
     glieder = _normalize_glieder(raw.get("glieder") if raw.get("glieder") is not None else meta.get("glieder"))
     if glieder:
         entry["glieder"] = glieder
@@ -471,7 +514,7 @@ def _rag_row_to_weg_raw(row: Mapping[str, Any], score: float) -> dict[str, Any]:
         "title": meta.get("source_title"),
     }
     out.update(typology_fields_for_search_result(meta_with_type))
-    for key in ("schlagwort", "schlagsatz", "kurztext", "kuratiert"):
+    for key in ("schlagwort", "kurztext", "kuratiert"):
         val = meta.get(key)
         if val is not None and val != "":
             out[key] = _mcp_text(val) if isinstance(val, str) else val
@@ -1105,55 +1148,6 @@ async def _hits_from_stored_references(
     return body_rows
 
 
-async def _expand_curated_matches_to_hits(
-    engine: Any,
-    curated_raw: list[dict[str, Any]],
-    *,
-    limit: int,
-) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """Corpus hits from curated references, plus GA Kurzfassungen (not hits)."""
-    if not curated_raw:
-        return [], []
-    curated_raw = sorted(
-        curated_raw, key=lambda x: float(x.get("score", 0)), reverse=True
-    )
-    seen_hit: set[str] = set()
-    out: list[dict[str, Any]] = []
-    kurzfassungen: list[dict[str, str]] = []
-    for raw in curated_raw:
-        cid = str(raw.get("chunk_id") or "").strip()
-        if not cid:
-            continue
-        row = await asyncio.to_thread(_fetch_chunk_row, engine, cid)
-        if row is None:
-            continue
-        kf = _kurzfassung_from_row(row)
-        if kf and len(kurzfassungen) < 3:
-            kurzfassungen.append({"ref": cid, "text": kf})
-        stored = _normalize_stored_references(row)
-        via_base = {
-            "kind": "curated_text",
-            "ref": cid,
-            "weg": "references",
-        }
-        hits = await _hits_from_stored_references(
-            engine,
-            stored=stored,
-            via_base=via_base,
-            limit=limit,
-            parent_score=float(raw.get("score") or 0) or None,
-        )
-        for h in hits:
-            hid = str(h.get("chunk_id") or "")
-            if not hid or hid in seen_hit:
-                continue
-            seen_hit.add(hid)
-            out.append(h)
-            if len(out) >= limit:
-                return out, kurzfassungen
-    return out, kurzfassungen
-
-
 async def _search_corpus_by_ref(ref: str, *, limit: int) -> dict[str, Any]:
     engine = get_engine()
     raw_ref = (ref or "").strip()
@@ -1203,6 +1197,7 @@ async def _search_corpus_by_ref(ref: str, *, limit: int) -> dict[str, Any]:
             "score": 1.0,
             "segment_title": meta.get("segment_title"),
             "title": meta.get("source_title"),
+            "text": str(row.get("text") or ""),
         },
         meta,
     )
@@ -1244,11 +1239,13 @@ async def search_corpus(
     ref: str | None = None,
     quotes: str | None = None,
     author: str | None = None,
+    book: str | None = None,
 ) -> dict[str, Any]:
     """Search the corpus: original sources in ``hits``, augment in ``wegweiser``.
 
     Catalog quotes mode (``quotes=author|quoted``): slim hits only
-    ``{author, text, return_url}``; empty hits include ``authors`` list.
+    ``{author, text, return_url}``. Optional ``book`` scopes to one work;
+    empty hits may include ``authors`` or ``books``.
     """
     ref_id = (ref or "").strip()
     if ref_id:
@@ -1267,6 +1264,7 @@ async def search_corpus(
             query=(query or "").strip(),
             quotes_kind=quotes_kind,
             author=(author or "").strip() or None,
+            book=(book or "").strip() or None,
             limit=k,
             engine=get_engine(),
         )
@@ -1304,33 +1302,9 @@ async def search_corpus(
     if only_augment:
         hits_raw = []
 
-    curated_raw = [
-        r
-        for r in raw_results
-        if str(r.get("chunk_type") or "") == "curated_text"
-    ]
-
     out_hits = [_raw_hit_to_mcp_item(r) for r in hits_raw]
     engine = get_engine()
     await _enrich_corpus_hits(out_hits, hits_raw, engine)
-
-    # curated_text never in hits/wegweiser — expand corpus belege; GA as Kurzfassung
-    kurzfassungen: list[dict[str, str]] = []
-    if curated_raw and not only_augment:
-        expanded, kurzfassungen = await _expand_curated_matches_to_hits(
-            engine, curated_raw, limit=k
-        )
-        seen = {str(h.get("chunk_id") or "") for h in out_hits}
-        for h in expanded:
-            hid = str(h.get("chunk_id") or "")
-            if not hid or hid in seen:
-                continue
-            seen.add(hid)
-            out_hits.append(h)
-            if len(out_hits) >= k:
-                break
-        out_hits.sort(key=lambda x: float(x.get("score", 0)), reverse=True)
-        out_hits = out_hits[:k]
 
     if not only_originals and weg_raw:
         weg_raw = await _expand_and_rank_wegweiser(
@@ -1348,8 +1322,6 @@ async def search_corpus(
     payload: dict[str, Any] = {"hits": out_hits, "wegweiser": wegweiser}
     if wegweiser:
         payload["wegweiser_hinweise"] = _wegweiser_response_meta(wegweiser)
-    if kurzfassungen:
-        payload["kurzfassungen"] = kurzfassungen
     return payload
 
 
@@ -1370,6 +1342,110 @@ def _sanitize_passage_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _lecture_meta_for_sources(source_ids: list[str]) -> dict[str, dict[str, str]]:
+    sids: list[str] = []
+    seen: set[str] = set()
+    for raw in source_ids:
+        sid = (raw or "").strip()
+        if not sid or sid in seen:
+            continue
+        seen.add(sid)
+        sids.append(sid)
+    if not sids:
+        return {}
+    with get_engine().connect() as conn:
+        rows = conn.execute(
+            text(
+                """
+                SELECT
+                    l.uuid::text AS source_id,
+                    l.id AS lecture_id,
+                    l.ga,
+                    l.datum
+                FROM rag_lecture_catalog l
+                WHERE l.uuid::text = ANY(:sids)
+                """
+            ),
+            {"sids": sids},
+        ).mappings().all()
+    out: dict[str, dict[str, str]] = {}
+    for row in rows:
+        sid = str(row["source_id"] or "").strip()
+        if not sid:
+            continue
+        out[sid] = {
+            "lecture_id": str(row["lecture_id"] or "").strip(),
+            "ga": str(row["ga"] or "").strip(),
+            "datum": str(row["datum"] or "").strip(),
+        }
+    return out
+
+
+def _lecture_meta_for_source(source_id: str) -> dict[str, str] | None:
+    sid = (source_id or "").strip()
+    if not sid:
+        return None
+    return _lecture_meta_for_sources([sid]).get(sid)
+
+
+def _drawing_links_by_source(source_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """Map lecture source ids to Tafelzeichnung links. Other link kinds stay off hits."""
+    metas = _lecture_meta_for_sources(source_ids)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for sid, meta in metas.items():
+        drawings = drawing_links(
+            lecture_id=meta["lecture_id"] or None,
+            ga=meta["ga"] or None,
+            datum=meta["datum"] or None,
+        )
+        if drawings:
+            out[sid] = drawings
+    return out
+
+
+async def _attach_drawing_links(items: list[dict[str, Any]]) -> None:
+    """On lecture search hits, attach only Tafelzeichnung links (with thumb_url)."""
+    sids: list[str] = []
+    for item in items:
+        citation = item.get("citation")
+        if not isinstance(citation, dict) or citation.get("segment_kind") != "vortrag":
+            continue
+        sid = _bare_source_id(str(item.get("source_id") or ""))
+        if sid:
+            sids.append(sid)
+    if not sids:
+        return
+    by_source = await asyncio.to_thread(_drawing_links_by_source, sids)
+    for item in items:
+        citation = item.get("citation")
+        if not isinstance(citation, dict) or citation.get("segment_kind") != "vortrag":
+            continue
+        sid = _bare_source_id(str(item.get("source_id") or ""))
+        drawings = by_source.get(sid)
+        if drawings:
+            item["links"] = drawings
+
+
+def _attach_lecture_links(payload: dict[str, Any]) -> dict[str, Any]:
+    """Add ``links`` for lectures (shop, anthroposophy.ai, manuscripts, drawings)."""
+    sid = ""
+    if payload.get("source_id"):
+        sid = str(payload["source_id"])
+    elif payload.get("paragraphs"):
+        sid = str(payload["paragraphs"][0].get("source_id") or "")
+    meta = _lecture_meta_for_source(sid) if sid else None
+    if not meta:
+        return payload
+    links = build_lecture_links(
+        lecture_id=meta["lecture_id"] or None,
+        ga=meta["ga"] or None,
+        datum=meta["datum"] or None,
+    )
+    if links:
+        payload["links"] = links
+    return payload
+
+
 async def get_passage(
     paragraph_id: str | None = None,
     source_id: str | None = None,
@@ -1383,6 +1459,7 @@ async def get_passage(
 
     Address by ``paragraph_id`` (with optional ``before``/``after``) or by
     ``source_id``, ``segment_index``, and ``from_paragraph`` (optional ``to_paragraph``).
+    Lecture responses may include ``links`` (shop, anthroposophy.ai, manuscripts).
     """
     from app.services.passage_read_service import read_passages
 
@@ -1399,7 +1476,12 @@ async def get_passage(
         after=after,
     )
     if isinstance(payload, dict) and not payload.get("error"):
-        return _sanitize_passage_payload(payload)
+        cleaned = _sanitize_passage_payload(payload)
+
+        def _with_links() -> dict[str, Any]:
+            return _attach_lecture_links(cleaned)
+
+        return await asyncio.to_thread(_with_links)
     return payload
 
 
@@ -1548,6 +1630,13 @@ async def get_lecture_info(source_id: str) -> dict[str, Any]:
 
     payload = _lecture_payload(row)
     payload["ga"] = (str(row["ga"]).strip() if row.get("ga") else None)
+    links = build_lecture_links(
+        lecture_id=payload.get("lecture_id"),
+        ga=payload.get("ga"),
+        datum=payload.get("datum"),
+    )
+    if links:
+        payload["links"] = links
     return payload
 
 

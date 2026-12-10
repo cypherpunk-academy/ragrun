@@ -476,6 +476,7 @@ class IngestionService:
         "topic",
         "satz",
         "kurztext",
+        "kuratiert",
         "year",
         "source_ids",
         "assistant",
