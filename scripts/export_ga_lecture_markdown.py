@@ -18,7 +18,10 @@ from pathlib import Path
 import yaml
 
 CATALOG = Path("/Users/michael/Reniets/Ai/steineroriginals/rudolf-steiner-ga-lecture-catalog.yaml")
-PDF_DIR = Path("/Users/michael/GA 180dpi/GA-Acrobat/GA/2026")
+PDF_DIRS = (
+    Path("/Users/michael/GA 180dpi/GA-Acrobat/GA/2026"),
+    Path.home() / "GA" / "GA",
+)
 OUT_ROOT = Path("/Users/michael/Reniets/Ai/ragrun/ragkeep/ga")
 
 # Die Vortragsschrift wird je Band gemessen. In GA 329 ist sie 15.3 pt,
@@ -72,8 +75,13 @@ def folder_name(ga: str) -> str:
 
 
 def pdf_path(ga: str) -> Path:
-    """Dateiname wie im Ordner GA/2026: dreistellig, Buchstabe direkt dahinter."""
-    return PDF_DIR / f"GA {band_code(ga)}.pdf"
+    """Dateiname dreistellig, Buchstabe direkt dahinter: ``GA 173a.pdf``."""
+    name = f"GA {band_code(ga)}.pdf"
+    for directory in PDF_DIRS:
+        candidate = directory / name
+        if candidate.is_file():
+            return candidate
+    return PDF_DIRS[0] / name
 
 
 def page_of(entry: dict, ga: str) -> int | None:
@@ -101,7 +109,8 @@ def belongs_to_ga(entry: dict, ga: str) -> bool:
 
 
 def load_catalog() -> list[dict]:
-    entries = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))
+    loaded = yaml.safe_load(CATALOG.read_text(encoding="utf-8"))
+    entries = loaded.get("lectures") if isinstance(loaded, dict) else loaded
     if not isinstance(entries, list):
         raise SystemExit(f"Katalog ist keine Liste: {CATALOG}")
     return entries

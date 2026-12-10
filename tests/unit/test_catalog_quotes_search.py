@@ -7,8 +7,10 @@ import pytest
 
 from app.services.app_search_service import (
     _authors_match,
+    _evenly_sample,
     _extract_span_text,
     _mark_matches_quotes_kind,
+    _query_is_theme_free,
     app_search_catalog_quotes,
 )
 
@@ -33,6 +35,17 @@ def test_extract_span_text():
     assert _extract_span_text(raw, {"start": 6, "end": 13}) == "quoted"
     assert _extract_span_text(raw, {"start": -1, "end": 3}) == ""
     assert _extract_span_text(raw, {"start": 0, "end": 99}) == ""
+
+
+def test_evenly_sample_and_theme_free():
+    assert _evenly_sample(list(range(10)), 3) == [0, 3, 6]
+    assert _evenly_sample([1, 2], 5) == [1, 2]
+    assert _query_is_theme_free("", "Die Philosophie der Freiheit")
+    assert _query_is_theme_free("Zitate", "Die Philosophie der Freiheit")
+    assert _query_is_theme_free(
+        "Philosophie der Freiheit", "Die Philosophie der Freiheit"
+    )
+    assert not _query_is_theme_free("Denken", "Die Philosophie der Freiheit")
 
 
 @pytest.mark.asyncio
@@ -257,6 +270,189 @@ async def test_app_search_catalog_quotes_empty_returns_authors():
 
 
 @pytest.mark.asyncio
+async def test_app_search_catalog_quotes_book_list_samples_without_hybrid():
+    ordered = [
+        (
+            {
+                "id": f"q{i}",
+                "author": "Rudolf Steiner",
+                "paragraph_id": f"p{i}",
+                "span": {"start": 0, "end": 5},
+            },
+            "Rudolf Steiner",
+        )
+        for i in range(10)
+    ]
+    hybrid = AsyncMock(return_value=[])
+
+    with (
+        patch(
+            "app.services.app_search_service.resolve_catalog_quote_books",
+            new=AsyncMock(
+                return_value=[
+                    {
+                        "title": "Die Philosophie der Freiheit",
+                        "source_id": "sid-pdf",
+                    }
+                ]
+            ),
+        ),
+        patch(
+            "app.services.app_search_service._load_ordered_marks_for_book",
+            new=AsyncMock(return_value=ordered),
+        ),
+        patch(
+            "app.services.app_search_service._load_paragraph_texts",
+            new=AsyncMock(
+                side_effect=lambda pids, engine: {
+                    pid: "Quote text here" for pid in pids
+                }
+            ),
+        ),
+        patch(
+            "app.mcp_server.citation.passage_return_url",
+            side_effect=lambda pid: f"https://example.com/passage/{pid}",
+        ),
+        patch(
+            "app.services.app_search_service.hybrid_retrieve",
+            new=hybrid,
+        ),
+    ):
+        out = await app_search_catalog_quotes(
+            query="Philosophie der Freiheit",
+            quotes_kind="author",
+            book="Philosophie der Freiheit",
+            limit=3,
+            engine=MagicMock(),
+        )
+
+    hybrid.assert_not_awaited()
+    assert out["books"] is None
+    assert len(out["hits"]) == 3
+    assert [h["return_url"] for h in out["hits"]] == [
+        "https://example.com/passage/p0",
+        "https://example.com/passage/p3",
+        "https://example.com/passage/p6",
+    ]
+    assert all(h["text"] == "Quote" for h in out["hits"])
+
+
+@pytest.mark.asyncio
+async def test_app_search_catalog_quotes_ambiguous_book_returns_books():
+    with patch(
+        "app.services.app_search_service.resolve_catalog_quote_books",
+        new=AsyncMock(
+            return_value=[
+                {"title": "Buch A", "source_id": "a"},
+                {"title": "Buch B", "source_id": "b"},
+            ]
+        ),
+    ):
+        out = await app_search_catalog_quotes(
+            query="Zitate",
+            quotes_kind="author",
+            book="Buch",
+            limit=5,
+            engine=MagicMock(),
+        )
+
+    assert out["hits"] == []
+    assert out["books"] == ["Buch A", "Buch B"]
+    assert out["authors"] is None
+
+
+@pytest.mark.asyncio
+async def test_app_search_catalog_quotes_book_plus_theme_filters_source_id():
+    snip = MagicMock()
+    snip.score = 0.9
+    snip.payload = {"chunk_id": "c1", "metadata": {"chunk_id": "c1"}}
+    hybrid = AsyncMock(return_value=[snip])
+
+    async def fake_marks(chunk_ids, engine):
+        return {
+            "c1": {
+                "book_author": "Rudolf Steiner",
+                "quote_marks": [
+                    {
+                        "id": "q1",
+                        "author": "Rudolf Steiner",
+                        "paragraph_id": "p1",
+                        "span": {"start": 0, "end": 7},
+                    },
+                    {
+                        "id": "q2",
+                        "author": "Goethe",
+                        "paragraph_id": "p2",
+                        "span": {"start": 0, "end": 6},
+                    },
+                ],
+            }
+        }
+
+    with (
+        patch(
+            "app.services.app_search_service.resolve_catalog_quote_books",
+            new=AsyncMock(
+                return_value=[
+                    {
+                        "title": "Die Philosophie der Freiheit",
+                        "source_id": "sid-pdf",
+                    }
+                ]
+            ),
+        ),
+        patch(
+            "app.services.app_search_service.hybrid_retrieve",
+            new=hybrid,
+        ),
+        patch(
+            "app.services.app_search_service.load_assistant_rag_collection",
+            return_value="philo",
+        ),
+        patch(
+            "app.services.app_search_service.load_assistant_embedding_prefixes",
+            return_value=("", ""),
+        ),
+        patch(
+            "app.services.app_search_service.get_embedding_client",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "app.services.app_search_service.get_qdrant_client",
+            return_value=MagicMock(),
+        ),
+        patch(
+            "app.services.app_search_service._load_quote_marks_and_book_authors",
+            new=AsyncMock(side_effect=fake_marks),
+        ),
+        patch(
+            "app.services.app_search_service._load_paragraph_texts",
+            new=AsyncMock(return_value={"p1": "Denken ist frei", "p2": "Goethe"}),
+        ),
+        patch(
+            "app.mcp_server.citation.passage_return_url",
+            side_effect=lambda pid: f"https://example.com/passage/{pid}",
+        ),
+    ):
+        out = await app_search_catalog_quotes(
+            query="Denken",
+            quotes_kind="author",
+            book="Philosophie der Freiheit",
+            limit=10,
+            engine=MagicMock(),
+        )
+
+    hybrid.assert_awaited_once()
+    extra = hybrid.await_args.kwargs["extra_must"]
+    assert {"key": "quotes", "match": {"value": "author"}} in extra
+    assert {"key": "source_id", "match": {"value": "sid-pdf"}} in extra
+    assert len(out["hits"]) == 1
+    assert out["hits"][0]["author"] == "Rudolf Steiner"
+    assert out["hits"][0]["text"] == "Denken"
+    assert out["books"] is None
+
+
+@pytest.mark.asyncio
 async def test_search_corpus_quotes_mode_delegates():
     from app.mcp_server import tools as tools_mod
 
@@ -276,6 +472,33 @@ async def test_search_corpus_quotes_mode_delegates():
     kwargs = mocked.await_args.kwargs
     assert kwargs["quotes_kind"] == "author"
     assert kwargs["limit"] == 3
+    assert kwargs["book"] is None
+
+
+@pytest.mark.asyncio
+async def test_search_corpus_quotes_passes_book():
+    from app.mcp_server import tools as tools_mod
+
+    fake = {
+        "hits": [{"author": "A", "text": "t", "return_url": "u"}],
+        "authors": None,
+        "books": None,
+    }
+    with patch.object(
+        tools_mod,
+        "app_search_catalog_quotes",
+        new=AsyncMock(return_value=fake),
+    ) as mocked:
+        out = await tools_mod.search_corpus(
+            query="Philosophie der Freiheit",
+            quotes="author",
+            book="Philosophie der Freiheit",
+            limit=20,
+        )
+    assert out == fake
+    kwargs = mocked.await_args.kwargs
+    assert kwargs["book"] == "Philosophie der Freiheit"
+    assert kwargs["limit"] == 20
 
 
 @pytest.mark.asyncio

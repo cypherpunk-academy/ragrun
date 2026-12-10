@@ -191,3 +191,26 @@ def test_chunk_metadata_kurzfassung_omitted_when_empty(base_metadata_dict):
     payload["kurzfassung"] = "  Der Gedanke wird am anderen wach.  "
     kept = ChunkMetadata.from_payload(payload).model_dump(mode="json")
     assert kept["kurzfassung"] == "Der Gedanke wird am anderen wach."
+
+
+def test_chunk_metadata_kuratiert_only_when_true(typology_member_payload):
+    dumped = ChunkMetadata.from_payload(typology_member_payload).model_dump(mode="json")
+    assert "kuratiert" not in dumped
+
+    payload = typology_member_payload.copy()
+    payload["kuratiert"] = False
+    dumped_false = ChunkMetadata.from_payload(payload).model_dump(mode="json")
+    assert "kuratiert" not in dumped_false
+
+    payload["kuratiert"] = True
+    dumped_true = ChunkMetadata.from_payload(payload).model_dump(mode="json")
+    assert dumped_true["kuratiert"] is True
+
+
+def test_chunk_metadata_drops_schlagsatz(typology_member_payload):
+    payload = typology_member_payload.copy()
+    payload["kuratiert"] = True
+    payload["schlagsatz"] = "Die Überzeugung Einzelner wird zum Gesetz."
+    dumped = ChunkMetadata.from_payload(payload).model_dump(mode="json")
+    assert dumped["kuratiert"] is True
+    assert "schlagsatz" not in dumped

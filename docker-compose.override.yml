@@ -47,6 +47,8 @@ services:
       - ENVIRONMENT=development
       # CORS (optional; app reads RAGRUN_CORS_ORIGINS from .env in production)
       - BACKEND_CORS_ORIGINS=["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8080"]
+      # Lecture footer links (shop, manuscripts, drawings) — see app/services/lecture_links.py
+      - STEINERORIGINALS_ROOT=/steineroriginals
     volumes:
       # Mount source code for hot reload during development
       - ./app:/app/app:ro
@@ -54,6 +56,8 @@ services:
       - ./config:/app/config:ro
       # Local ragkeep (prompts live in assistant submodules; image clone has empty dirs)
       - ./ragkeep:/app/ragkeep:ro
+      # Catalog + ga-shop.yaml for lecture footer links
+      - /Users/michael/Reniets/Ai/steineroriginals:/steineroriginals:ro
       # Override data mounts to absolute bind paths
       - type: bind
         source: /Users/michael/Reniets/Ai/ragrun/data/vector_db

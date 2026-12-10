@@ -51,8 +51,6 @@ TABLES=(
   rag_references
   rag_sources
   rag_talks
-  app_starter_prompts
-  llm_pricing
   alembic_version
 )
 
