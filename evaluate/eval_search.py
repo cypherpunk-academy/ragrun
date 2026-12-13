@@ -208,7 +208,9 @@ async def _run_one(case: dict[str, Any], query: str, variant: str) -> dict[str, 
     row: dict[str, Any] = {"id": case["id"], "variant": variant, "tool": tool, "query": query}
     started = time.perf_counter()
     if tool == "search_corpus":
-        result = await search_corpus(query=query, types=case.get("types"), limit=limit)
+        result = await search_corpus(
+            query=query, types=case.get("types"), limit=limit, source_id=case.get("source_id")
+        )
         row["latency_ms"] = round((time.perf_counter() - started) * 1000, 1)
         if result.get("error"):
             row["error"] = result

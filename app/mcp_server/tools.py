@@ -1240,8 +1240,11 @@ async def search_corpus(
     quotes: str | None = None,
     author: str | None = None,
     book: str | None = None,
+    source_id: str | None = None,
 ) -> dict[str, Any]:
     """Search the corpus: original sources in ``hits``, augment in ``wegweiser``.
+
+    ``source_id`` (UUID of one work) limits the normal search to that work.
 
     Catalog quotes mode (``quotes=author|quoted``): slim hits only
     ``{author, text, return_url}``. Optional ``book`` scopes to one work;
@@ -1277,6 +1280,10 @@ async def search_corpus(
     if type_err:
         return type_err
 
+    sid = (source_id or "").strip() or None
+    if sid is not None and not _CHUNK_ID_RE.match(sid):
+        return {"error": "source_id must be a UUID", "code": "invalid_source_id"}
+
     k = max(1, min(int(limit) if limit is not None else 10, 20))
     # Retrieve enough candidates so augment can fill wegweiser after the split.
     fetch_k = min(50, max(k * 3, k + _MAX_WEGWEISER))
@@ -1285,6 +1292,7 @@ async def search_corpus(
         types=types,
         limit=fetch_k,
         engine=get_engine(),
+        source_id=sid,
     )
 
     only_originals = types is not None and all(

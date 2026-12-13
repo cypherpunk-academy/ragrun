@@ -417,6 +417,7 @@ async def _title_match_search(
     chunk_types: list[str],
     engine: Engine,
     limit: int = 10,
+    source_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Find chunks whose segment_title or source_title matches the query (ILIKE).
 
@@ -443,6 +444,7 @@ async def _title_match_search(
                         FROM rag_chunks
                         WHERE deprecated_at IS NULL
                           AND chunk_type = ANY(:types)
+                          AND (CAST(:sid AS text) IS NULL OR source_id = CAST(:sid AS text))
                           AND (
                             metadata->>'segment_title' ILIKE :q
                             OR metadata->>'source_title' ILIKE :q
@@ -470,7 +472,7 @@ async def _title_match_search(
                       h.chunk_id
                     """
                 ),
-                {"types": chunk_types, "q": q_like, "exact": exact, "lim": limit},
+                {"types": chunk_types, "q": q_like, "exact": exact, "lim": limit, "sid": source_id},
             ).mappings().all()
         return [dict(r) for r in rows]
 
@@ -563,10 +565,13 @@ async def app_search(
     limit: int = 20,
     collection: str | None = None,
     engine: Engine | None = None,
+    source_id: str | None = None,
 ) -> list[dict[str, Any]]:
+    """Hybrid + title search. ``source_id`` limits both paths to one work."""
     q = query.strip()
     if not q:
         return []
+    sid = (source_id or "").strip() or None
 
     assistant_slug = settings.app_default_assistant_slug
     coll = (collection or "").strip() or load_assistant_rag_collection(assistant_slug)
@@ -592,6 +597,7 @@ async def app_search(
         qdrant_client=get_qdrant_client(),
         query_prefix=prefix_query or None,
         force_sparse=settings.use_hybrid_retrieval,
+        extra_must=[{"key": "source_id", "match": {"value": sid}}] if sid else None,
     )
 
     title_types = chunk_types_for_title_search(chunk_types)
@@ -599,7 +605,7 @@ async def app_search(
         engine is not None and len(q) <= _MAX_TITLE_QUERY_LEN and bool(title_types)
     )
     if run_title_search:
-        title_coro = _title_match_search(q, title_types, engine, limit=k)
+        title_coro = _title_match_search(q, title_types, engine, limit=k, source_id=sid)
         hybrid_out, title_out = await asyncio.gather(
             hybrid_coro, title_coro, return_exceptions=True
         )

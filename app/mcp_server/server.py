@@ -85,6 +85,8 @@ keine selbst formulierten Saetze aus Chunk-Text. Jeden Hit als Zitat ausgeben \
 bei einer verlangten Liste nicht auf zwei bis drei Saetze kuerzen. Fremdzitate \
 nur mit `quotes=quoted`.
 Belege an Begriff oder Typologie: `search_corpus(ref=<chunk_id>)`.
+Suche in einem einzelnen Werk: `search_corpus(query=…, source_id=<uuid>)`; die \
+UUID kommt aus `hits[].source_id`, `list_volumes` oder `get_lecture_info`.
 
 ## Typologien
 Strukturhilfe, kein Steiner-Zitat. Eigene Worte. Namen, Felder und `glieder` \
@@ -358,6 +360,7 @@ def _register_tools(mcp: MCPServer) -> None:
         quotes: str | None = None,
         author: str | None = None,
         book: str | None = None,
+        source_id: str | None = None,
     ) -> dict:
         """Search the corpus: originals in hits, augment in wegweiser.
 
@@ -406,6 +409,7 @@ def _register_tools(mcp: MCPServer) -> None:
             quotes: Catalog quotes mode: author (band author quotes) or quoted (foreign quotes). Omit for normal search.
             author: Optional quote-mark author filter (with quotes=).
             book: Optional work title filter for catalog quotes (source_title ILIKE).
+            source_id: Optional work UUID (hits[].source_id, list_volumes, get_lecture_info). Limits the normal search to that one work.
         """
         try:
             return await search_corpus(
@@ -416,6 +420,7 @@ def _register_tools(mcp: MCPServer) -> None:
                 quotes=quotes,
                 author=author,
                 book=book,
+                source_id=source_id,
             )
         except Exception as exc:
             return _tool_infra_error(exc)
