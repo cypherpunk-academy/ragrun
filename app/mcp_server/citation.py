@@ -15,14 +15,6 @@ _HEADING_RE = re.compile(r"^#{1,6}\s+(.+)$", re.MULTILINE)
 _FIRST_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 
 _CONTENT_PREVIEW_CHARS = 2048
-_ZITIER_PART_MAX = 30
-
-
-def _truncate_zitier_part(value: str, max_len: int = _ZITIER_PART_MAX) -> str:
-    text = (value or "").strip()
-    if len(text) <= max_len:
-        return text
-    return text[:max_len].rstrip() + "..."
 
 
 def passage_return_url(paragraph_id: str) -> str:
@@ -64,15 +56,17 @@ def format_zitierform(
     segment_title: str,
     paragraph_number: int | None,
 ) -> str:
-    """Short citation: title and chapter ≤30 chars each, paragraph as ¶n."""
+    """Full citation: band, chapter, optional Abs. n — no truncation."""
     seg = (segment_title or "").strip()
     b = _band_without_segment_suffix(band, seg) or "Unbekannte Quelle"
     num = int(paragraph_number) if paragraph_number is not None else 0
-    title = _truncate_zitier_part(b)
-    chapter = _truncate_zitier_part(seg) if seg and b != seg else ""
+    title = b.strip()
+    chapter = seg if seg and b != seg else ""
     parts: list[str] = [title]
     if chapter:
         parts.append(chapter)
+    if num > 0:
+        parts.append(f"Abs. {num}")
     result = ", ".join(parts)
     if not result.endswith("."):
         result += "."

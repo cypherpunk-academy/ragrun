@@ -53,9 +53,9 @@ _CHUNK_ID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
 )
-# Written for Philo, following Steiner — not a Steiner quotation.
+# AI-generated Philo text — not a Steiner quotation.
 _CURATED_ZITIERFORM = (
-    "Kuratiert für Philo von Freisinn, im Anschluss an Rudolf Steiner."
+    "Aus einem KI-erzeugten Text von Philo von Freisinn."
 )
 
 

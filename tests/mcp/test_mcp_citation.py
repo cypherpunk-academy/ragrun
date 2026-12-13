@@ -23,19 +23,19 @@ def test_format_zitierform_chapter_paragraph():
     )
     assert z == (
         "Die Philosophie der Freiheit, "
-        "Das Bewusstsein des Freien Wil..."
+        "Das Bewusstsein des Freien Willens, Abs. 12."
     )
 
 
-def test_format_zitierform_goethe_intro_truncates_title_and_chapter():
+def test_format_zitierform_long_title_and_chapter_untruncated():
     z = format_zitierform(
         "Einleitungen zu Goethes Naturwissenschaftlichen Schriften",
         "XI VERHÄLTNIS DER GOETHESCHEN DENKWEISE ZU ANDEREN ANSICHTEN",
         8,
     )
     assert z == (
-        "Einleitungen zu Goethes Naturw..., "
-        "XI VERHÄLTNIS DER GOETHESCHEN..."
+        "Einleitungen zu Goethes Naturwissenschaftlichen Schriften, "
+        "XI VERHÄLTNIS DER GOETHESCHEN DENKWEISE ZU ANDEREN ANSICHTEN, Abs. 8."
     )
 
 
@@ -102,12 +102,14 @@ def test_format_zitierform_lecture_strips_emdash_segment_from_band():
         "Vierter Vortrag",
         1,
     )
-    assert z == "Der menschliche und der kosmis..., Vierter Vortrag."
+    assert z == (
+        "Der menschliche und der kosmische Gedanke, Vierter Vortrag, Abs. 1."
+    )
 
 
 def test_format_zitierform_no_double_when_band_equals_segment():
     z = format_zitierform("Vierter Vortrag", "Vierter Vortrag", 1)
-    assert z == "Vierter Vortrag."
+    assert z == "Vierter Vortrag, Abs. 1."
 
 
 def test_note_display_title_stored():

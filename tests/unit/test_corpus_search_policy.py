@@ -50,7 +50,7 @@ def test_curated_text_is_original_hit():
     assert is_original_hit("book") is True
 
 
-def test_curated_text_citation_names_philo_and_steiner():
+def test_curated_text_citation_names_philo_ki_text():
     from app.mcp_server.tools import _curated_text_citation
 
     citation = _curated_text_citation(
@@ -58,8 +58,7 @@ def test_curated_text_citation_names_philo_and_steiner():
     )
     assert citation["return_url"] == ""
     assert citation["zitierform"] == (
-        "Soziale Gesundheit. Kuratiert für Philo von Freisinn, "
-        "im Anschluss an Rudolf Steiner."
+        "Soziale Gesundheit. Aus einem KI-erzeugten Text von Philo von Freisinn."
     )
     assert "paragraph_id" not in citation or citation["paragraph_id"] == ""
 
