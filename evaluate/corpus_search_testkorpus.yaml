@@ -280,6 +280,8 @@ cases:
     baseline_probe: "§21 „cholerisch tobendes Kind“ Rang 1"
     expected:
       - {chunk_id: "860945d8-43ea-5788-83d0-8ab291f7ee19", relevance: 2}   # Seminarbesprechung 21.08.1919 §21
+      - {chunk_id: "906788a9-323e-508d-9f13-7096490db0d2", relevance: 2}   # dieselbe Besprechung §28 (Gruppierung nach Temperamenten), ergaenzt 13.12.
+      - {chunk_id: "b6d6cdaf-f531-51b6-864d-48bfccb23058", relevance: 2}   # dieselbe Besprechung §29, ergaenzt 13.12.
       - {source_id: "e4bd070c-7dd7-51a1-9f0a-4fdaff8953c7", relevance: 1}  # dieselbe Besprechung
     expected_wegweiser:
       - {kind: typology, titel_prefix: "Cholerisches Temperament"}
