@@ -172,6 +172,9 @@ class Settings(BaseSettings):
     # (scripts/qdrant_copy_with_bm25.py) while the dense branch stays put.
     bm25_native: bool = False
     bm25_collection_suffix: str = ""
+    # search_corpus: weight of the title list in the RRF merge (1.0 = as strong
+    # as one hybrid list). 0 disables the title signal.
+    corpus_title_weight: float = 1.0
     hybrid_prefer_short_concepts: bool = True
     hybrid_short_concept_max_words: int = 2
     hybrid_short_concept_max_chars: int = 32
