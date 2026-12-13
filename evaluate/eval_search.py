@@ -306,7 +306,13 @@ def _environment() -> dict[str, Any]:
         env["qdrant_points"] = counts
     except Exception as exc:  # noqa: BLE001 - metadata only
         env["qdrant_error"] = str(exc)
-    for key in ("use_hybrid_retrieval", "ga_search_group_by_lecture", "ga_search_rerank"):
+    for key in (
+        "use_hybrid_retrieval",
+        "bm25_native",
+        "bm25_collection_suffix",
+        "ga_search_group_by_lecture",
+        "ga_search_rerank",
+    ):
         if hasattr(settings, key):
             env[key] = getattr(settings, key)
     return env

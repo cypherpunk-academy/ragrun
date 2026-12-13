@@ -166,6 +166,12 @@ class Settings(BaseSettings):
     embedding_prefix_query: str = ""
 
     use_hybrid_retrieval: bool = False
+    # Sparse branch on Qdrant's built-in German BM25 (slot "bm25", see
+    # app/infra/bm25_native.py) instead of fastembed vectors in "text-sparse".
+    # bm25_collection_suffix points the sparse branch at a copied collection
+    # (scripts/qdrant_copy_with_bm25.py) while the dense branch stays put.
+    bm25_native: bool = False
+    bm25_collection_suffix: str = ""
     hybrid_prefer_short_concepts: bool = True
     hybrid_short_concept_max_words: int = 2
     hybrid_short_concept_max_chars: int = 32

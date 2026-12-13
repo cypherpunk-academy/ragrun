@@ -557,6 +557,34 @@ class QdrantClient:
                     f"Qdrant update_vectors failed ({response.status_code}): {details}"
                 )
 
+    async def search_bm25_points(
+        self,
+        collection: str,
+        text: str,
+        *,
+        limit: int = 10,
+        filter_: Mapping[str, object] | None = None,
+        with_payload: bool = True,
+    ) -> List[Mapping[str, object]]:
+        """BM25 via Qdrant inference (``qdrant/bm25``) on the ``bm25`` sparse slot."""
+
+        from app.infra.bm25_native import BM25_VECTOR, bm25_document
+
+        if not (text or "").strip():
+            return []
+        body: dict[str, object] = {
+            "query": bm25_document(text),
+            "using": BM25_VECTOR,
+            "limit": limit,
+            "with_payload": with_payload,
+            "with_vector": False,
+        }
+        if filter_ is not None:
+            body["filter"] = filter_
+        response = await self._post_query(collection, body)
+        response.raise_for_status()
+        return self._points_from_query_response(response.json())
+
     async def search_sparse_points(
         self,
         *,
