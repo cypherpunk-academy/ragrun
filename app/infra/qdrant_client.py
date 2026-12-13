@@ -416,6 +416,26 @@ class QdrantClient:
                 break
         return all_points
 
+    def _query_url(self, collection: str) -> str:
+        return f"{self.base_url}/collections/{collection}/points/query"
+
+    @staticmethod
+    def _points_from_query_response(data: Mapping[str, object]) -> List[Mapping[str, object]]:
+        """Unwrap Query API hits. Callers still see the old search list of points."""
+
+        result = data.get("result")
+        if isinstance(result, list):
+            return list(result)
+        if isinstance(result, Mapping):
+            points = result.get("points") or []
+            if isinstance(points, list):
+                return list(points)
+        return []
+
+    async def _post_query(self, collection: str, body: Mapping[str, object]) -> httpx.Response:
+        async with httpx.AsyncClient(timeout=self._httpx_timeout, headers=self.headers) as client:
+            return await client.post(self._query_url(collection), json=dict(body))
+
     async def search_points(
         self,
         collection: str,
@@ -425,25 +445,26 @@ class QdrantClient:
         filter_: Mapping[str, object] | None = None,
         with_payload: bool = True,
     ) -> List[Mapping[str, object]]:
-        """Vector search wrapper."""
+        """Nearest dense search via ``POST /points/query``.
+
+        The plain float-list query is the form Qdrant 1.11 already accepts.
+        Returned points keep ``id``, ``score`` and ``payload``.
+        """
 
         if not vector:
             return []
 
-        payload: dict[str, object] = {
-            "vector": vector,
+        body: dict[str, object] = {
+            "query": list(vector),
             "limit": limit,
             "with_payload": with_payload,
         }
         if filter_ is not None:
-            payload["filter"] = filter_
+            body["filter"] = filter_
 
-        target_url = f"{self.base_url}/collections/{collection}/points/search"
-        async with httpx.AsyncClient(timeout=self._httpx_timeout, headers=self.headers) as client:
-            response = await client.post(target_url, json=payload)
-            response.raise_for_status()
-            data = response.json()
-        return data.get("result", []) or []
+        response = await self._post_query(collection, body)
+        response.raise_for_status()
+        return self._points_from_query_response(response.json())
 
     async def recommend_points(
         self,
@@ -455,7 +476,7 @@ class QdrantClient:
         with_payload: bool = True,
         using: str | None = "",
     ) -> List[Mapping[str, object]]:
-        """Recommend nearest points to the given positive point ids (Qdrant recommend API).
+        """Recommend nearest points via ``POST /points/query``.
 
         When the collection stores dense under the empty name ``""`` (alongside sparse),
         pass ``using=""``. Pass ``using=None`` for collections with a single unnamed vector.
@@ -465,7 +486,7 @@ class QdrantClient:
             return []
 
         body: dict[str, object] = {
-            "positive": list(positive),
+            "query": {"recommend": {"positive": list(positive)}},
             "limit": limit,
             "with_payload": with_payload,
         }
@@ -474,16 +495,13 @@ class QdrantClient:
         if using is not None:
             body["using"] = using
 
-        target_url = f"{self.base_url}/collections/{collection}/points/recommend"
-        async with httpx.AsyncClient(timeout=self._httpx_timeout, headers=self.headers) as client:
-            response = await client.post(target_url, json=body)
-            if response.status_code >= 400 and using == "":
-                # Retry without using — collection may have a single unnamed dense vector.
-                body.pop("using", None)
-                response = await client.post(target_url, json=body)
-            response.raise_for_status()
-            data = response.json()
-        return data.get("result", []) or []
+        response = await self._post_query(collection, body)
+        if response.status_code >= 400 and using == "":
+            # Retry without using — collection may have a single unnamed dense vector.
+            body.pop("using", None)
+            response = await self._post_query(collection, body)
+        response.raise_for_status()
+        return self._points_from_query_response(response.json())
 
     async def ensure_sparse_config(self, collection: str, *, vector_name: str = "text-sparse") -> bool:
         """Ensure sparse slot exists, without trying unsupported in-place schema mutation.
@@ -549,20 +567,19 @@ class QdrantClient:
         filter_: Mapping[str, object] | None = None,
         with_payload: bool = True,
     ) -> List[Mapping[str, object]]:
-        """BM25 sparse vector search using Qdrant's native sparse vector index.
+        """BM25 sparse search via ``POST /points/query`` on the ``text-sparse`` slot.
 
-        Requires the collection to have a 'text-sparse' named sparse vector slot
-        (created via ensure_sparse_config) and points with pre-computed BM25 vectors.
+        Requires the collection to have that named sparse vector and points with
+        pre-computed BM25 vectors. ``query`` is the ``{indices, values}`` object
+        Qdrant 1.11 accepts; ``using`` selects the slot.
         """
 
         if not indices:
             return []
 
         body: dict[str, object] = {
-            "vector": {
-                "name": "text-sparse",
-                "vector": {"indices": indices, "values": values},
-            },
+            "query": {"indices": list(indices), "values": list(values)},
+            "using": "text-sparse",
             "limit": limit,
             "with_payload": with_payload,
             "with_vector": False,
@@ -570,11 +587,6 @@ class QdrantClient:
         if filter_ is not None:
             body["filter"] = filter_
 
-        async with httpx.AsyncClient(timeout=self._httpx_timeout, headers=self.headers) as client:
-            response = await client.post(
-                f"{self.base_url}/collections/{collection}/points/search",
-                json=body,
-            )
-            response.raise_for_status()
-            data = response.json()
-            return data.get("result", []) or []
+        response = await self._post_query(collection, body)
+        response.raise_for_status()
+        return self._points_from_query_response(response.json())
