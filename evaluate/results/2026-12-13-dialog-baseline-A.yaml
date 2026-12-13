@@ -1,0 +1,58 @@
+# Dialogtest (E1) zu Baseline A: Philo in Claude Opus, Philo Dev, Datenstand von Baseline A.
+# Abschrift aus dem Sheet "Philo Test-Suite – 24 Anfragen" (Revision 101), Stand 2026-12-13.
+# Korpus A1–F4 am 10.12., F2/F3 neu am 13.12. (nach Einspielen der Mitmachdemokratie); GA G1–G24 am 13.12.
+# Modell: Claude Opus 5.5 (A3 zuerst versehentlich auf Haiku, wiederholt). Spätere Dialogtests auf demselben Modell.
+# Beleg-Format bei F2/F3 und GA: schon neu (Commit 1ce5d96, nummerierte Quellenliste).
+summary:
+  corpus: {bestanden: 21, teilweise: 3, nicht_bestanden: 0}
+  ga: {bestanden: 24, teilweise: 0, nicht_bestanden: 0}
+corpus:
+  A1: {ergebnis: bestanden, notiz: "PdF und Goethes Weltanschauung gefunden; erste Quelle (PdF VII) ohne Link."}
+  A2: {ergebnis: teilweise, notiz: "5 Zitate korrekt verlinkt, Kursive gehen verloren (im HTML der Verweise vorhanden)."}
+  A3: {ergebnis: bestanden, notiz: "Mit Opus 5.5 bestanden (13.12.). Der erste Lauf (nicht bestanden, nur Einleitung gefunden) lief versehentlich auf Haiku, mittel."}
+  A4: {ergebnis: bestanden}
+  B1: {ergebnis: bestanden}
+  B2: {ergebnis: bestanden}
+  B3: {ergebnis: bestanden}
+  B4: {ergebnis: bestanden}
+  C1: {ergebnis: bestanden}
+  C2: {ergebnis: teilweise, notiz: "Englische Zitate übersetzt; Freiheiten aus der Rede statt der Definition; Links Abs. 45→41, 13→11; Kern des kuratierten Texts verfehlt."}
+  C3: {ergebnis: bestanden}
+  C4: {ergebnis: bestanden}
+  D1: {ergebnis: bestanden}
+  D2: {ergebnis: bestanden}
+  D3: {ergebnis: bestanden}
+  D4: {ergebnis: bestanden}
+  E1: {ergebnis: bestanden}
+  E2: {ergebnis: bestanden}
+  E3: {ergebnis: teilweise, notiz: "Vortrag 17.6.1920 (durchsichtiger Kristall) fehlt."}
+  E4: {ergebnis: bestanden}
+  F1: {ergebnis: bestanden}
+  F2: {ergebnis: bestanden, notiz: "Neu am 13.12., nach Einspielen der Mitmachdemokratie."}
+  F3: {ergebnis: bestanden, notiz: "Neu am 13.12., direkt nach F2."}
+  F4: {ergebnis: bestanden}
+ga:
+  G1: {ergebnis: bestanden}
+  G2: {ergebnis: bestanden}
+  G3: {ergebnis: bestanden}
+  G4: {ergebnis: bestanden}
+  G5: {ergebnis: bestanden}
+  G6: {ergebnis: bestanden}
+  G7: {ergebnis: bestanden}
+  G8: {ergebnis: bestanden}
+  G9: {ergebnis: bestanden}
+  G10: {ergebnis: bestanden}
+  G11: {ergebnis: bestanden}
+  G12: {ergebnis: bestanden, notiz: "Findet GA 204, S. 244f als ähnliche Stelle, schreibt sie nicht als Quelle um."}
+  G13: {ergebnis: bestanden}
+  G14: {ergebnis: bestanden}
+  G15: {ergebnis: bestanden}
+  G16: {ergebnis: bestanden}
+  G17: {ergebnis: bestanden}
+  G18: {ergebnis: bestanden}
+  G19: {ergebnis: bestanden}
+  G20: {ergebnis: bestanden}
+  G21: {ergebnis: bestanden}
+  G22: {ergebnis: bestanden}
+  G23: {ergebnis: bestanden}
+  G24: {ergebnis: bestanden}
