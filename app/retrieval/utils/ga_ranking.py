@@ -121,9 +121,26 @@ def title_score(query: str, title: str) -> float:
     return hits / len(tokens)
 
 
-def normalize_rrf(score: float, *, k_rrf: int = K_RRF) -> float:
-    """Map an RRF score onto 0..1. Rank 1 in both lists is 1."""
-    peak = 2.0 / (k_rrf + 1)
+def phrase_share(query: str, text: str, *, n: int = 3, min_words: int = 5) -> float:
+    """Share of the query's n-word shingles that occur in the text (folded).
+
+    0 for queries shorter than ``min_words``. A verbatim quote gives 1; a quote
+    with one word swapped still keeps most shingles.
+    """
+    q_words = fold_text(query).split()
+    if len(q_words) < max(min_words, n):
+        return 0.0
+    shingles = {" ".join(q_words[i : i + n]) for i in range(len(q_words) - n + 1)}
+    folded = " " + fold_text(text) + " "
+    found = sum(1 for sh in shingles if f" {sh} " in folded)
+    return found / len(shingles)
+
+
+def normalize_rrf(
+    score: float, *, k_rrf: int = K_RRF, total_weight: float = 2.0
+) -> float:
+    """Map an RRF score onto 0..1. Rank 1 in every list is 1."""
+    peak = total_weight / (k_rrf + 1)
     if peak <= 0:
         return 0.0
     return float(score) / peak
@@ -183,16 +200,18 @@ def _score_snippet(
     query: str,
     rrf_norm: float,
     title_weight: float,
+    phrase_bonus: float = 0.0,
 ) -> GaRankedHit:
     meta = snippet_meta(snippet)
     title = str(meta.get("vortragstitel") or meta.get("segment_title") or "")
     t_score = title_score(query, title)
+    bonus = phrase_bonus * phrase_share(query, str(meta.get("text") or "")) if phrase_bonus else 0.0
     return GaRankedHit(
         snippet=snippet,
         meta=meta,
         rrf_norm=rrf_norm,
         title_score=t_score,
-        score=rrf_norm + title_weight * t_score,
+        score=rrf_norm + title_weight * t_score + bonus,
         ordinal=ordinal,
         group=group_key(meta, ordinal),
     )
@@ -205,8 +224,10 @@ def prepare_stage4(
     query: str,
     title_weight: float,
     k_rrf: int = K_RRF,
+    total_weight: float = 2.0,
+    phrase_bonus: float = 0.0,
 ) -> list[GaRankedHit]:
-    """Normalize RRF, add the title signal, count chunks per lecture, sort."""
+    """Normalize RRF, add the title and phrase signals, count chunks per lecture, sort."""
     items: list[GaRankedHit] = []
     seen: set[str] = set()
     for snippet in fused:
@@ -219,8 +240,9 @@ def prepare_stage4(
                 snippet,
                 len(items),
                 query=query,
-                rrf_norm=normalize_rrf(snippet.score, k_rrf=k_rrf),
+                rrf_norm=normalize_rrf(snippet.score, k_rrf=k_rrf, total_weight=total_weight),
                 title_weight=title_weight,
+                phrase_bonus=phrase_bonus,
             )
         )
     for snippet in extras:
@@ -235,6 +257,7 @@ def prepare_stage4(
                 query=query,
                 rrf_norm=0.0,
                 title_weight=title_weight,
+                phrase_bonus=phrase_bonus,
             )
         )
     counts: dict[str, int] = {}
@@ -593,7 +616,11 @@ async def ga_search_pipeline(
         ),
         _sparse(),
     )
-    fused = _rrf_fuse(dense_hits, sparse_hits, k_rrf=K_RRF, k_fused=pool)
+    k_rrf = int(getattr(settings, "ga_search_rrf_k", K_RRF) or K_RRF)
+    w_sparse = float(getattr(settings, "ga_search_sparse_weight", 1.0))
+    fused = _rrf_fuse(
+        dense_hits, sparse_hits, k_rrf=k_rrf, k_fused=pool, sparse_weight=w_sparse
+    )
 
     extras: list[RetrievedSnippet] = []
     if use_title_path and title_weight > 0:
@@ -615,7 +642,15 @@ async def ga_search_pipeline(
             logger.warning("GA title path skipped: %s", exc)
             extras = []
 
-    items = prepare_stage4(fused, extras, query=query, title_weight=title_weight)
+    items = prepare_stage4(
+        fused,
+        extras,
+        query=query,
+        title_weight=title_weight,
+        k_rrf=k_rrf,
+        total_weight=1.0 + w_sparse,
+        phrase_bonus=float(getattr(settings, "ga_search_phrase_bonus", 0.0)),
+    )
     norms: list[float] | None = None
     if rerank and items:
         top = items[: max(0, rerank_top)]

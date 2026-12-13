@@ -312,6 +312,10 @@ def _environment() -> dict[str, Any]:
         "bm25_collection_suffix",
         "ga_search_group_by_lecture",
         "ga_search_rerank",
+        "ga_search_rrf_k",
+        "ga_search_sparse_weight",
+        "ga_search_phrase_bonus",
+        "corpus_title_weight",
     ):
         if hasattr(settings, key):
             env[key] = getattr(settings, key)

@@ -73,3 +73,12 @@ def test_short_word_inside_long_title_is_partial():
         titles, hybrid, {"h1": 0.0328}, title_weight=1.0, limit=10, query="Betriebsräte"
     )
     assert out[0]["chunk_id"] == "h1"
+
+
+def test_phrase_share_counts_query_shingles_in_text():
+    from app.retrieval.utils.ga_ranking import phrase_share
+
+    text = "Anthroposophie ist ein Erkenntnisweg, der das Geistige im Menschenwesen führen möchte."
+    assert phrase_share("Anthroposophie ist ein Erkenntnisweg der das Geistige", text) == 1.0
+    assert phrase_share("Anthroposophie ist ein Holzweg der das Geistige", text) < 1.0
+    assert phrase_share("Anthroposophie Erkenntnisweg", text) == 0.0  # too short

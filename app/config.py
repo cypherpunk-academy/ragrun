@@ -195,6 +195,12 @@ class Settings(BaseSettings):
     ga_search_group_by_lecture: bool = True
     ga_search_max_per_ga: int = 3
     ga_search_rerank: bool = False
+    # Fusion tuning for search_ga (plan suche-lesen-web §1a): RRF constant,
+    # weight of the BM25 list, and a bonus for queries found word for word
+    # (share of the query's 3-word shingles in the chunk; queries of 5+ words).
+    ga_search_rrf_k: int = 60
+    ga_search_sparse_weight: float = 1.0
+    ga_search_phrase_bonus: float = 0.0
     ga_search_rerank_top: int = 50
     ga_search_rerank_timeout_s: float = 3.0
     # Empty disables the rerank call even when ga_search_rerank is true.

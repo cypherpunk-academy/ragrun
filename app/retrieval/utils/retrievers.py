@@ -371,6 +371,8 @@ def _rrf_fuse(
     *,
     k_rrf: int = 60,
     k_fused: int = 30,
+    dense_weight: float = 1.0,
+    sparse_weight: float = 1.0,
 ) -> list[RetrievedSnippet]:
     scores: dict[str, float] = {}
     seen: dict[str, RetrievedSnippet] = {}
@@ -383,8 +385,8 @@ def _rrf_fuse(
                 seen[chunk_id] = item
             scores[chunk_id] = scores.get(chunk_id, 0.0) + weight * (1.0 / (k_rrf + rank))
 
-    _bump(dense_hits, 1.0)
-    _bump(sparse_hits, 1.0)
+    _bump(dense_hits, dense_weight)
+    _bump(sparse_hits, sparse_weight)
 
     ordered = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
     fused: list[RetrievedSnippet] = []
