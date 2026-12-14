@@ -50,7 +50,11 @@ class QdrantClient:
         distance: str = "Cosine",
         sparse_vector_name: str | None = None,
     ) -> None:
-        """Create the collection if it does not exist."""
+        """Create the collection if it does not exist.
+
+        ``name`` may be an alias. Qdrant refuses to create a collection named
+        like an alias, so check for an existing collection or alias first.
+        """
 
         payload = {
             "vectors": {"size": vector_size, "distance": distance},
@@ -67,6 +71,9 @@ class QdrantClient:
         payload["sparse_vectors"] = sparse
 
         async with httpx.AsyncClient(timeout=self._httpx_timeout, headers=self.headers) as client:
+            existing = await client.get(f"{self.base_url}/collections/{name}")
+            if existing.status_code == 200:
+                return
             response = await client.put(f"{self.base_url}/collections/{name}", json=payload)
             if response.status_code in (200, 201):
                 return
