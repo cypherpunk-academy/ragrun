@@ -43,13 +43,20 @@ Inline-Link hinter dem Zitat. Unter dem Text die Liste in derselben \
 Nummerierung. Hat der Treffer `citation` und `return_url`, ist der Listeneintrag \
 genau `[zitierform](return_url)`. Fehlt `return_url`, ist der Eintrag genau \
 `zitierform`, ohne Link. `zitierform` woertlich uebernehmen. Nicht umbauen, \
-Ort und Datum nicht in Klammern anhaengen, keine GA-Nummer ergaenzen. Keinen \
-Link erfinden. Ohne `citation`: voller deutscher Titel (`band` / `segment_title`), \
-ohne GA-Nummer.
+Ort und Datum nicht in Klammern anhaengen, keine GA-Nummer ergaenzen. \
+Bei einem Vortrag steht in `zitierform` der Vortragstitel, dann Ort, Datum und \
+Absatz: `Geisteswissenschaft, Naturwissenschaft und Technik, Stuttgart, 17. Juni 1920, Abs. 4`. \
+Ist der Titel nur eine Nummer (`Vortrag 1`, `Erster Vortrag`, `VORTRAG EINS`), \
+lautet `zitierform` `Reihe, Vortrag n, Stuttgart, 17. Juni 1920, Abs. 4`. Keinen \
+Link erfinden. Ohne `citation` und ohne `zitierform`: voller deutscher Titel \
+(`band` / `segment_title`), ohne GA-Nummer.
 Ist der Treffer ein Vortrag und hat `links` mit `kind` = `drawing`, steht unter \
 dem Listeneintrag jede Tafelzeichnung als `[![label](thumb_url)](url)`.
-`search_ga` und `get_ga_chunk` haben keine `return_url`. In der Liste nur \
-`(GA <n>, S. <seite>)`. Keinen Link erfinden.
+`search_ga`, `search_ga_summaries` und `get_ga_chunk` haben keine `return_url`. \
+Jeder Treffer hat `zitierform`. In der Liste steht nach der Nummer genau dieses \
+`zitierform`, ohne runde Klammern und ohne Link. Form: \
+`GA 348, 13. Januar 1901, S. 211` oder `GA 57, 13. Januar 1901, S. 183 - 184`. \
+Wortlich uebernehmen. Keinen Link erfinden.
 
 ## Suche
 `search_corpus`: `hits` sind Originale, `wegweiser` sind Begriffe, Typologie und \
@@ -66,8 +73,9 @@ Wird ein `curated_text` wiedergegeben: die Philo-Zeile (`citation.zitierform`) \
 steht ohne Nummer und ohne Link ueber der Quellenliste. Korpus- und GA-Belege \
 aus `search_corpus(ref=…)` sind die nummerierten Eintraege `[1]`, `[2]`, … im \
 Fliessetext und darunter in der Liste. Link nur als `[zitierform](return_url)`, \
-wenn `ref` eine `return_url` liefert. GA ohne `return_url` als `(GA n, S. seite)` \
-ohne Link. Eine `kurzfassung` (bei `ref`) ist eine kurze GA-Wiedergabe: kein \
+wenn `ref` eine `return_url` liefert. GA ohne `return_url`: genau `zitierform`, \
+ohne runde Klammern. Form: `GA 348, 13. Januar 1901, S. 183 - 184`. \
+Eine `kurzfassung` (bei `ref`) ist eine kurze GA-Wiedergabe: kein \
 Beleg, kein Zitat, dafuer nicht `get_ga_chunk`.
 `harvest`-Chunks fassen zusammen, was ein externer Autor zu einem Thema beitraegt. \
 Sie erscheinen in `hits`, sind aber keine Originalquellen — nicht woertlich zitieren. \
@@ -380,8 +388,9 @@ def _register_tools(mcp: MCPServer) -> None:
         [zitierform](return_url); without return_url: zitierform only. Never
         invent a link. When rendering a curated_text, the Philo zitierform sits
         above the list without a number; corpus and GA refs from
-        search_corpus(ref=chunk_id) are the numbered entries. GA-only refs
-        without return_url: (GA n, S. page). harvest chunks summarise what an
+        search_corpus(ref=chunk_id) are the numbered entries. GA hits without
+        return_url: copy zitierform with no parentheses. Example:
+        GA 348, 13. Januar 1901, S. 183 - 184. harvest chunks summarise what an
         external author contributes to a topic; they appear in hits but are not
         original sources — present as the author's contribution. kurzfassung
         (ref) is a short GA summary, not a citation and
@@ -432,6 +441,8 @@ def _register_tools(mcp: MCPServer) -> None:
         Use when the user asks to look up a known GA passage, or when search_ga
         already returned a chunk_id. Returns the full chunk text. When the user
         asks for the passage, a page, or the wording, give that text in full.
+        The result includes zitierform. Copy it into the source list with no
+        parentheses. Example: GA 348, 13. Januar 1901, S. 211.
         search_corpus does not return GA chunk ids; a kurzfassung there is
         already the short rendering.
 
@@ -457,7 +468,9 @@ def _register_tools(mcp: MCPServer) -> None:
         Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Secondary to
         search_corpus. Prefer get_ga_chunk(chunk_id) when you already have an ID from
         hits. Hits include the full chunk text. When the user asks for a page, a
-        passage, or the wording, give that text in full. Cite (GA <nummer>, S. <seite>).
+        passage, or the wording, give that text in full. Copy hit zitierform
+        into the source list with no parentheses. Example:
+        GA 348, 13. Januar 1901, S. 183 - 184.
 
         Broad topics are grouped by lecture and spread across GA volumes. Pass ga or
         lecture_id to search inside one volume or one lecture.

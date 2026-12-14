@@ -51,6 +51,252 @@ def _band_without_segment_suffix(band: str, segment_title: str) -> str:
     return b
 
 
+_GA_MONTHS_DE = (
+    "",
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+)
+_ISO_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
+_DMY_DATE_RE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})\b")
+
+# Nominative stems for „Erster Vortrag“ / „VORTRAG EINS“. Longer tokens first.
+_ORDINAL_WORDS: tuple[tuple[str, int], ...] = (
+    ("dreißigst", 30),
+    ("dreissigst", 30),
+    ("neunundzwanzigst", 29),
+    ("achtundzwanzigst", 28),
+    ("siebenundzwanzigst", 27),
+    ("sechsundzwanzigst", 26),
+    ("fünfundzwanzigst", 25),
+    ("fuenfundzwanzigst", 25),
+    ("vierundzwanzigst", 24),
+    ("dreiundzwanzigst", 23),
+    ("zweiundzwanzigst", 22),
+    ("einundzwanzigst", 21),
+    ("zwanzigst", 20),
+    ("neunzehnt", 19),
+    ("achtzehnt", 18),
+    ("siebzehnt", 17),
+    ("sechzehnt", 16),
+    ("fünfzehnt", 15),
+    ("fuenfzehnt", 15),
+    ("vierzehnt", 14),
+    ("dreizehnt", 13),
+    ("zwölft", 12),
+    ("zwoelft", 12),
+    ("elft", 11),
+    ("zehnt", 10),
+    ("neunt", 9),
+    ("acht", 8),
+    ("siebt", 7),
+    ("siebent", 7),
+    ("sechst", 6),
+    ("fünft", 5),
+    ("fuenft", 5),
+    ("funft", 5),
+    ("viert", 4),
+    ("dritt", 3),
+    ("zweit", 2),
+    ("erst", 1),
+)
+_CARDINAL_WORDS: tuple[tuple[str, int], ...] = (
+    ("dreißig", 30),
+    ("dreissig", 30),
+    ("neunundzwanzig", 29),
+    ("achtundzwanzig", 28),
+    ("siebenundzwanzig", 27),
+    ("sechsundzwanzig", 26),
+    ("fünfundzwanzig", 25),
+    ("fuenfundzwanzig", 25),
+    ("vierundzwanzig", 24),
+    ("dreiundzwanzig", 23),
+    ("zweiundzwanzig", 22),
+    ("einundzwanzig", 21),
+    ("zwanzig", 20),
+    ("neunzehn", 19),
+    ("achtzehn", 18),
+    ("siebzehn", 17),
+    ("sechzehn", 16),
+    ("fünfzehn", 15),
+    ("fuenfzehn", 15),
+    ("vierzehn", 14),
+    ("dreizehn", 13),
+    ("zwölf", 12),
+    ("zwoelf", 12),
+    ("elf", 11),
+    ("zehn", 10),
+    ("neun", 9),
+    ("acht", 8),
+    ("sieben", 7),
+    ("sechs", 6),
+    ("fünf", 5),
+    ("fuenf", 5),
+    ("vier", 4),
+    ("drei", 3),
+    ("zwei", 2),
+    ("eins", 1),
+)
+_ORDINAL_ALT = "|".join(word for word, _n in _ORDINAL_WORDS)
+_CARDINAL_ALT = "|".join(word for word, _n in _CARDINAL_WORDS)
+_LECTURE_NUMBER_ONLY_RE = re.compile(
+    rf"""^
+        (?:(?:der|die|das)\s+)?
+        (?:
+            vortrag\s+(?P<digit>\d+)
+            | (?P<digit2>\d+)\.?\s+vortrag
+            | (?P<ord>{_ORDINAL_ALT})(?:er|e)\s+vortrag
+            | vortrag\s+(?P<card>{_CARDINAL_ALT})
+        )
+    $""",
+    re.IGNORECASE | re.VERBOSE,
+)
+_ORDINAL_BY_WORD = {word: n for word, n in _ORDINAL_WORDS}
+_CARDINAL_BY_WORD = {word: n for word, n in _CARDINAL_WORDS}
+
+
+def format_de_datum(raw: Any) -> str:
+    """``1901-01-13`` or ``17.06.1920`` to ``17. Juni 1920``.
+
+    Other non-empty strings pass through.
+    """
+    s = str(raw or "").strip()
+    if not s or s.lower() in {"none", "null"}:
+        return ""
+    iso = _ISO_DATE_RE.match(s)
+    dmy = None if iso else _DMY_DATE_RE.match(s)
+    if iso:
+        year, month, day = int(iso.group(1)), int(iso.group(2)), int(iso.group(3))
+    elif dmy:
+        day, month, year = int(dmy.group(1)), int(dmy.group(2)), int(dmy.group(3))
+    else:
+        return s
+    if not (1 <= month <= 12 and 1 <= day <= 31):
+        return s
+    return f"{day}. {_GA_MONTHS_DE[month]} {year}"
+
+
+def format_ga_datum(raw: Any) -> str:
+    """ISO or numeric date to ``13. Januar 1901``. Other strings pass through."""
+    return format_de_datum(raw)
+
+
+def lecture_number_only(title: str | None) -> int | None:
+    """Lecture index when the title is only a number, else None.
+
+    Matches ``Vortrag 1``, ``1. Vortrag``, ``Erster Vortrag`` and ``VORTRAG EINS``.
+    A title with any further words is a real Vortragstitel.
+    """
+    s = " ".join(str(title or "").strip().split()).rstrip(".").strip()
+    if not s:
+        return None
+    m = _LECTURE_NUMBER_ONLY_RE.match(s)
+    if not m:
+        return None
+    if m.group("digit"):
+        return int(m.group("digit"))
+    if m.group("digit2"):
+        return int(m.group("digit2"))
+    if m.group("ord"):
+        stem = m.group("ord").lower()
+        return _ORDINAL_BY_WORD.get(stem)
+    if m.group("card"):
+        return _CARDINAL_BY_WORD.get(m.group("card").lower())
+    return None
+
+
+def format_lecture_zitierform(
+    vortragstitel: Any = None,
+    reihe: Any = None,
+    ort: Any = None,
+    datum: Any = None,
+    segment_title: Any = None,
+    paragraph_number: int | None = None,
+) -> str:
+    """Lecture source-list line.
+
+    Real title: ``Geisteswissenschaft, Naturwissenschaft und Technik, Stuttgart, 17. Juni 1920, Abs. 4``.
+    A bare number (``Vortrag 1``, ``Erster Vortrag``, ``VORTRAG EINS``) becomes
+    ``Reihe, Vortrag 1, Stuttgart, 17. Juni 1920, Abs. 4``.
+    """
+    title = str(vortragstitel or "").strip() or str(segment_title or "").strip()
+    series = str(reihe or "").strip()
+    place = str(ort or "").strip()
+    when = format_de_datum(datum)
+    num = int(paragraph_number) if paragraph_number is not None else 0
+    absatz = f"Abs. {num}" if num > 0 else ""
+    number = lecture_number_only(title)
+    if number is not None:
+        parts = [p for p in (series, f"Vortrag {number}", place, when, absatz) if p]
+        return ", ".join(parts)
+    head = title or ""
+    tail = [p for p in (place, when, absatz) if p]
+    if head:
+        return ", ".join([head, *tail])
+    return ", ".join(tail)
+
+
+def _ga_page(raw: Any) -> int | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, str) and not raw.strip():
+        return None
+    try:
+        n = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if n < 1:
+        return None
+    return n
+
+
+def format_ga_pages(page_start: Any, page_end: Any) -> str:
+    """``S. 211`` or ``S. 183 - 184``. Empty when both pages are missing."""
+    start = _ga_page(page_start)
+    end = _ga_page(page_end)
+    if start is None and end is None:
+        return ""
+    if start is None:
+        return f"S. {end}"
+    if end is None or end == start:
+        return f"S. {start}"
+    lo, hi = (start, end) if start <= end else (end, start)
+    return f"S. {lo} - {hi}"
+
+
+def format_ga_zitierform(
+    ga: Any,
+    lecture_date: Any = None,
+    page_start: Any = None,
+    page_end: Any = None,
+) -> str:
+    """GA source-list line without parentheses.
+
+    ``GA 348, 13. Januar 1901, S. 211`` or ``GA 57, 13. Januar 1901, S. 183 - 184``.
+    Date and pages are omitted when missing.
+    """
+    ga_s = str(ga or "").strip()
+    if not ga_s or ga_s.lower() in {"none", "null"}:
+        return ""
+    parts = [f"GA {ga_s}"]
+    datum = format_ga_datum(lecture_date)
+    if datum:
+        parts.append(datum)
+    pages = format_ga_pages(page_start, page_end)
+    if pages:
+        parts.append(pages)
+    return ", ".join(parts)
+
+
 def format_zitierform(
     band: str,
     segment_title: str,
@@ -83,12 +329,27 @@ def row_to_citation(row: _CITationRow, *, include_paragraph: bool = True) -> dic
 
     ort = ""
     datum = ""
+    vortragstitel = ""
+    reihe = ""
     if segment_kind == "vortrag":
         ort = str(row.get("lecture_ort") or "").strip()
         datum = str(row.get("lecture_datum") or "").strip()
-
-    if segment_kind == "vortrag" and ort and datum:
-        zitier = f"{ort}, {datum}."
+        vortragstitel = str(row.get("lecture_vortragstitel") or "").strip()
+        reihe = str(row.get("lecture_reihe") or "").strip()
+        zitier = format_lecture_zitierform(
+            vortragstitel,
+            reihe,
+            ort,
+            datum,
+            segment_title=segment_title,
+            paragraph_number=paragraph_number if include_paragraph else None,
+        )
+        if not zitier:
+            zitier = format_zitierform(
+                band,
+                segment_title,
+                paragraph_number if include_paragraph else None,
+            )
     else:
         zitier = format_zitierform(
             band,
@@ -103,6 +364,8 @@ def row_to_citation(row: _CITationRow, *, include_paragraph: bool = True) -> dic
         "paragraph_number": paragraph_number if include_paragraph else 0,
         "ort": ort,
         "datum": datum,
+        "vortragstitel": vortragstitel,
+        "reihe": reihe,
         "zitierform": zitier,
         "return_url": passage_return_url(pid) if pid else "",
     }
@@ -160,7 +423,9 @@ _CITation_SELECT = """
         COALESCE(s.title, '') AS source_title,
         COALESCE(s.source_type, 'book') AS source_type,
         lc.ort AS lecture_ort,
-        lc.datum AS lecture_datum
+        lc.datum AS lecture_datum,
+        lc.vortragstitel AS lecture_vortragstitel,
+        lc.reihe AS lecture_reihe
     FROM rag_paragraphs p
     LEFT JOIN rag_sources s ON s.id::text = p.source_id
     LEFT JOIN rag_lecture_catalog lc ON lc.uuid::text = p.source_id

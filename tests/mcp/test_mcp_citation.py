@@ -4,15 +4,128 @@ from unittest.mock import MagicMock
 
 from app.mcp_server.citation import (
     fetch_citation,
+    format_ga_zitierform,
+    format_lecture_zitierform,
     format_zitierform,
+    lecture_number_only,
     note_display_title,
     resolve_segment_slug,
+    row_to_citation,
 )
 from app.mcp_server.tools import (
     _content_too_long,
     _validate_search_types,
     lecture_display_title,
 )
+
+
+def test_format_ga_zitierform_date_and_page_range():
+    assert format_ga_zitierform("57", "1901-01-13", 183, 184) == (
+        "GA 57, 13. Januar 1901, S. 183 - 184"
+    )
+
+
+def test_format_ga_zitierform_single_page():
+    assert format_ga_zitierform("348", "1901-01-13", 211, 211) == (
+        "GA 348, 13. Januar 1901, S. 211"
+    )
+
+
+def test_format_ga_zitierform_omits_missing_date_or_pages():
+    assert format_ga_zitierform("4", None, 166, None) == "GA 4, S. 166"
+    assert format_ga_zitierform("348", "1901-01-13", None, None) == (
+        "GA 348, 13. Januar 1901"
+    )
+    assert format_ga_zitierform("332a", "1922-08-06", 202, 203) == (
+        "GA 332a, 6. August 1922, S. 202 - 203"
+    )
+
+
+def test_format_lecture_zitierform_uses_real_title():
+    assert format_lecture_zitierform(
+        "Geisteswissenschaft, Naturwissenschaft und Technik",
+        None,
+        "Stuttgart",
+        "17.06.1920",
+        paragraph_number=4,
+    ) == (
+        "Geisteswissenschaft, Naturwissenschaft und Technik, "
+        "Stuttgart, 17. Juni 1920, Abs. 4"
+    )
+
+
+def test_format_lecture_zitierform_numbered_with_reihe():
+    assert lecture_number_only("Vortrag 1") == 1
+    assert lecture_number_only("VORTRAG EINS") == 1
+    assert lecture_number_only("Erster Vortrag") == 1
+    assert lecture_number_only("18. Vortrag") == 18
+    assert lecture_number_only("Achtzehnter Vortrag") == 18
+    assert (
+        lecture_number_only(
+            "Vierter Vortrag (Geisteswissenschaftliche Ergebnisse)"
+        )
+        is None
+    )
+    assert format_lecture_zitierform(
+        "Erster Vortrag",
+        "Der menschliche und der kosmische Gedanke",
+        "Berlin",
+        "20.01.1914",
+    ) == (
+        "Der menschliche und der kosmische Gedanke, Vortrag 1, "
+        "Berlin, 20. Januar 1914"
+    )
+    assert format_lecture_zitierform(
+        "VORTRAG EINS",
+        "Einführung in die Theosophie",
+        "Stuttgart",
+        "17.06.1920",
+    ) == "Einführung in die Theosophie, Vortrag 1, Stuttgart, 17. Juni 1920"
+    assert format_lecture_zitierform(
+        "Vortrag 3",
+        None,
+        "Berlin",
+        "11.02.1904",
+    ) == "Vortrag 3, Berlin, 11. Februar 1904"
+
+
+def test_row_to_citation_lecture_number_uses_reihe_and_long_date():
+    cit = row_to_citation(
+        {
+            "source_type": "lecture",
+            "source_title": "Band",
+            "segment_title": "Erster Vortrag",
+            "paragraph_number": 4,
+            "paragraph_id": "p1",
+            "lecture_ort": "Stuttgart",
+            "lecture_datum": "17.06.1920",
+            "lecture_vortragstitel": "Erster Vortrag",
+            "lecture_reihe": "Allgemeine Menschenkunde",
+        }
+    )
+    assert cit["zitierform"] == (
+        "Allgemeine Menschenkunde, Vortrag 1, Stuttgart, 17. Juni 1920, Abs. 4"
+    )
+    assert "17.06.1920" not in cit["zitierform"]
+
+
+def test_row_to_citation_lecture_real_title():
+    cit = row_to_citation(
+        {
+            "source_type": "lecture",
+            "source_title": "Band",
+            "segment_title": "Erster Vortrag",
+            "paragraph_number": 2,
+            "paragraph_id": "p2",
+            "lecture_ort": "Berlin",
+            "lecture_datum": "19.01.1904",
+            "lecture_vortragstitel": "Die Bildung der Aura II",
+            "lecture_reihe": "",
+        }
+    )
+    assert cit["zitierform"] == (
+        "Die Bildung der Aura II, Berlin, 19. Januar 1904, Abs. 2"
+    )
 
 
 def test_format_zitierform_chapter_paragraph():
