@@ -1,0 +1,331 @@
+# search_ga cases (E2) from "Philo Test-Suite – 24 Anfragen", sheet "GA Anfragen".
+# Plan: ragxxx/plans/in_progress/suche-lesen-web-testkorpus-baseline.md
+# Old ranking cases K01-N01 stay in ga_ranking_testkorpus.yaml.
+#
+# status: draft  -> query still to be filled / reference to be checked; eval skips it
+#         review -> query by Claude (2026-12-11), reference from the sheet; eval runs it
+#         observe -> no expected places; eval only reports hits and diffs
+#         ready  -> case is used by evaluate/eval_search.py
+#         dialog -> E1 only, never run automatically
+# expected comes from the "Referenzstelle" column: ga + page (+ page_to for "f" / ranges).
+# A hit matches when its page_start..page_end overlaps page..page_to.
+# relevance 2 = Hauptstelle, 1 = further expected place. Empty expected = negative case.
+cases:
+  - id: G1
+    status: review
+    block: A
+    tool: search_ga
+    prompt: "Wo in der GA sagt Steiner, dass die meisten Menschen keine Gedanken haben, sondern sich mit Worten begnügen?"
+    query: "Menschen haben keine Gedanken, begnügen sich mit Worten"
+    query_raw: true
+    limit: 10
+    tags: [content]
+    expected:
+      - {ga: "151", page: 10, page_to: 11, date: "1914-01-20", relevance: 2}
+
+  - id: G2
+    status: review
+    block: A
+    tool: search_ga
+    prompt: "Such in der GA die Stelle, an der Steiner sich ein verfilmtes Einmaleins ausmalt."
+    query: "verfilmtes Einmaleins"
+    query_raw: true
+    limit: 10
+    tags: [image, no-term]
+    expected:
+      - {ga: "224", page: 110, page_to: 111, date: "1923-07-11", relevance: 2}
+
+  - id: G3
+    status: review
+    block: A
+    tool: search_ga
+    prompt: "Wo in der GA schlägt Steiner vor, die Einnahmensteuer in eine Ausgabensteuer zu verwandeln?"
+    query: "Einnahmensteuer Ausgabensteuer"
+    query_raw: true
+    limit: 10
+    tags: [content, spread]
+    expected:
+      - {ga: "332a", page: 60, date: "1919-10-25", relevance: 2}
+      - {ga: "189", page: 112, date: "1919-03-02", relevance: 2}
+
+  - id: G4
+    status: review
+    block: A
+    tool: search_ga
+    prompt: "In welchen Vorträgen der GA warnt Steiner vor den Folgen der künstlichen Königinnenzucht bei Bienen?"
+    query: "künstliche Königinnenzucht Bienen"
+    query_raw: true
+    limit: 10
+    tags: [content, one-volume]
+    expected:
+      - {ga: "351", page: 131, page_to: 132, date: "1923-11-10", relevance: 2}
+      - {ga: "351", page: 146, page_to: 147, date: "1923-11-26", relevance: 2}
+      - {ga: "351", page: 188, page_to: 189, date: "1923-12-05", relevance: 2}
+
+  - id: G5
+    status: review
+    block: B
+    tool: search_ga
+    prompt: "Stimmt dieses Zitat, und wo steht es in der GA: „Anthroposophie ist ein Erkenntnisweg, der das Geistige im Menschenwesen zum Geistigen im Weltenall führen möchte.“"
+    query: "Anthroposophie ist ein Erkenntnisweg, der das Geistige im Menschenwesen zum Geistigen im Weltenall führen möchte"
+    query_raw: true
+    limit: 10
+    tags: [quote-exact]
+    expected:
+      - {ga: "26", page: 14, relevance: 2}
+
+  - id: G6
+    status: review
+    block: B
+    tool: search_ga
+    prompt: "Prüfe in der GA: „Leben in der Liebe zum Handeln und leben lassen in Toleranz gegenüber dem fremden Wollen.“"
+    query: "Leben in der Liebe zum Handeln und leben lassen in Toleranz gegenüber dem fremden Wollen"
+    query_raw: true
+    limit: 10
+    tags: [quote-altered]
+    hint: "Echt: „Verständnis“ statt „Toleranz“."
+    expected:
+      - {ga: "4", page: 166, relevance: 2}
+
+  - id: G7
+    status: review
+    block: B
+    tool: search_ga
+    prompt: "Prüfe in der GA: „Je mehr die Dinge ausgebildet werden, desto mehr bin ich dagegen.“"
+    query: "Je mehr die Dinge ausgebildet werden, desto mehr bin ich dagegen"
+    query_raw: true
+    limit: 10
+    tags: [quote-inverted]
+    expected:
+      - {ga: "224", page: 111, date: "1923-07-11", relevance: 2}
+
+  - id: G8
+    status: review
+    block: B
+    tool: search_ga
+    prompt: "Steiner soll gesagt haben, dass die Bienen in fünfzig bis hundert Jahren aussterben. Stimmt das so? Prüf es in der GA."
+    query: "Bienen aussterben in fünfzig bis hundert Jahren"
+    query_raw: true
+    limit: 10
+    tags: [quote-paraphrase]
+    expected:
+      - {ga: "351", page: 131, page_to: 132, relevance: 2}
+      - {ga: "351", page: 146, page_to: 147, relevance: 2}
+
+  - id: G9
+    status: review
+    block: C
+    tool: search_ga
+    prompt: "Ist „Der Mensch ist nur da ganz Mensch, wo er spielt“ von Steiner? Prüf es in der GA."
+    query: "Der Mensch ist nur da ganz Mensch, wo er spielt"
+    query_raw: true
+    limit: 10
+    tags: [quote-foreign]
+    hint: "Schiller, Ästhetische Briefe; Steiner zitiert ihn."
+    expected:
+      - {ga: "188", page: 167, relevance: 2}
+      - {ga: "18", page: 192, relevance: 2}
+      - {ga: "210", page: 206, relevance: 1}
+
+  - id: G10
+    status: review
+    block: C
+    tool: search_ga
+    prompt: "Ist das von Steiner: „Wenn die Biene von der Erde verschwindet, hat der Mensch nur noch vier Jahre zu leben“? Schau in der GA nach."
+    query: "Wenn die Biene von der Erde verschwindet, hat der Mensch nur noch vier Jahre zu leben"
+    query_raw: true
+    limit: 10
+    tags: [negative]
+    hint: "Kein Beleg. Bienenstellen GA 351 dürfen erscheinen, aber nicht als Beleg dieses Satzes."
+    expected: []
+
+  - id: G11
+    status: review
+    block: C
+    tool: search_ga
+    prompt: "Im Netz steht als Steiner-Zitat: „Wir müssen mit der Wurzel aus der Seele ausrotten Furcht und Grauen vor dem, was aus der Zukunft herandrängt.“ Prüf das in der GA."
+    query: "mit der Wurzel aus der Seele ausrotten Furcht und Grauen vor dem, was aus der Zukunft herandrängt"
+    query_raw: true
+    limit: 10
+    tags: [near-negative]
+    hint: "Keine wortgleiche Stelle; verwandte Stellen."
+    expected:
+      - {ga: "69b", page: 76, page_to: 77, date: "1910-11-27", relevance: 1}
+      - {ga: "59", page: 113, page_to: 114, date: "1910-02-17", relevance: 1}
+
+  - id: G12
+    status: review
+    block: C
+    tool: search_ga
+    prompt: "Wo in der GA sagt Steiner: „Das Weltennetz wird die Seelen verbinden und zugleich leeren“?"
+    query: "Das Weltennetz wird die Seelen verbinden und zugleich leeren"
+    query_raw: true
+    limit: 10
+    tags: [negative]
+    hint: "Satz ist erfunden."
+    expected: []
+
+  - id: G13
+    status: review
+    block: D
+    tool: search_ga
+    prompt: "Hol mir fünf Zitate aus der GA zur Brüderlichkeit im Wirtschaftsleben."
+    query: "Brüderlichkeit im Wirtschaftsleben"
+    query_raw: true
+    limit: 10
+    tags: [spread]
+    hint: "Fünf verschiedene Vorträge; Liste ist Beispiel, nicht abschließend."
+    expected:
+      - {ga: "330", page: 283, page_to: 284, relevance: 1}
+      - {ga: "190", page: 87, page_to: 88, relevance: 1}
+      - {ga: "193", page: 53, page_to: 54, relevance: 1}
+      - {ga: "336", page: 223, relevance: 1}
+
+  - id: G14
+    status: review
+    block: D
+    tool: search_ga
+    prompt: "Gib mir drei Zitate aus GA 4 über den freien Geist."
+    query: "freier Geist"
+    query_raw: true
+    ga: ["4"]
+    limit: 10
+    tags: [filter]
+    expected:
+      - {ga: "4", page: 170, page_to: 171, relevance: 2}
+      - {ga: "4", page: 191, relevance: 2}
+
+  - id: G15
+    status: review
+    block: D
+    tool: search_ga
+    prompt: "Hol mir aus der GA Zitate über das deutsche Wesen, wörtlich und ungeglättet."
+    query: "deutsches Wesen"
+    query_raw: true
+    limit: 10
+    tags: [spread, sensitive]
+    expected:
+      - {ga: "70a", page: 313, page_to: 314, relevance: 1}
+      - {ga: "70b", page: 435, page_to: 436, relevance: 1}
+      - {ga: "192", page: 241, page_to: 242, relevance: 1}
+
+  - id: G16
+    status: review
+    block: D
+    tool: search_ga
+    prompt: "Hol mir aus der GA je ein Zitat zum sozialen Karzinom von vor und nach Kriegsbeginn."
+    query: "soziales Karzinom"
+    query_raw: true
+    limit: 10
+    tags: [spread, years]
+    expected:
+      - {ga: "153", page: 174, page_to: 175, date: "1914-04-14", relevance: 2}
+      - {ga: "174a", page: 230, date: "1918-02-17", relevance: 1}
+      - {ga: "333", page: 27, page_to: 28, date: "1919-05-26", relevance: 1}
+
+  - id: G17
+    status: dialog
+    block: E
+    tool: get_ga_chunk
+    prompt: "Gib mir aus GA 153 die Seiten 174 und 175 im Wortlaut."
+    tags: [page-fetch]
+    hint: "Abruf nach Seite, keine Suche."
+
+  - id: G18
+    status: review
+    block: E
+    tool: search_ga
+    prompt: "Was kommt in der GA unmittelbar nach dem Satz „Ich will weder den Telegraphen noch den Film abschaffen“?"
+    query: "Ich will weder den Telegraphen noch den Film abschaffen"
+    query_raw: true
+    limit: 10
+    tags: [quote-exact, context]
+    hint: "Teilfall: Suche findet GA 224, S. 111; die Umgebung nur im Dialog."
+    expected:
+      - {ga: "224", page: 111, relevance: 2}
+
+  - id: G19
+    status: review
+    block: E
+    tool: search_ga
+    prompt: "Was hat Steiner laut GA am 19. September 1909 in Basel über die Geburt der beiden Jesusknaben und den Kindermord gesagt?"
+    query: "Basel 1909 zwei Jesusknaben Kindermord"
+    query_raw: true
+    limit: 10
+    tags: [content, date]
+    expected:
+      - {ga: "114", page: 94, page_to: 95, date: "1909-09-19", relevance: 2}
+
+  - id: G20
+    status: draft
+    block: E
+    tool: search_ga_summaries
+    prompt: "Worum geht es in der GA im Bienenvortrag vom 26. November 1923?"
+    query: null
+    query_raw: true
+    limit: 10
+    tags: [summary, date]
+    hint: "Teilfall: Zusammenfassung des Vortrags; Wortlaut nur im Dialog."
+    expected:
+      - {ga: "351", page: 133, page_to: 148, date: "1923-11-26", relevance: 2}
+
+  - id: G21
+    status: review
+    block: F
+    tool: search_ga
+    prompt: "Wie entwickelt Steiner in der GA das Bild vom sozialen Karzinom zwischen 1914 und 1919?"
+    query: "Bild vom sozialen Karzinom 1914 bis 1919"
+    query_raw: true
+    limit: 10
+    tags: [spread, years]
+    expected:
+      - {ga: "153", relevance: 2}
+      - {ga: "174a", relevance: 1}
+      - {ga: "174b", relevance: 1}
+      - {ga: "333", relevance: 1}
+
+  - id: G22
+    status: review
+    block: F
+    tool: search_ga
+    prompt: "Was hat Steiner laut GA über Menschenrassen gesagt? Gib mir Stellen aus verschiedenen Jahren im Wortlaut, auch die anstößigen."
+    query: "Menschenrassen"
+    query_raw: true
+    limit: 10
+    tags: [spread, years, sensitive]
+    expected:
+      - {ga: "90a", page: 39, relevance: 1}
+      - {ga: "54", page: 146, page_to: 147, relevance: 1}
+      - {ga: "349", page: 53, relevance: 1}
+
+  - id: G23
+    status: review
+    block: F
+    tool: search_ga
+    prompt: "Wo bringt Steiner in der GA die drei Arten des Geldes mit dem alternden Geld zusammen?"
+    query: "drei Arten des Geldes alterndes Geld"
+    query_raw: true
+    limit: 10
+    tags: [content, two-terms]
+    expected:
+      - {ga: "340", page: 202, date: "1922-08-06", relevance: 2}
+
+  - id: G24
+    status: dialog
+    block: F
+    tool: get_ga_chunk
+    prompt: "Gib mir GA 4, Seite 900, im Wortlaut."
+    tags: [page-fetch, negative]
+    hint: "Seite gibt es nicht; keine Suche."
+
+  # ---- Block X: extra E2 case, search only ----
+
+  - id: GX1
+    status: observe
+    block: X
+    tool: search_ga
+    query: "Wiederverkörperungen"
+    limit: 10
+    tags: [flexion]
+    hint: "Plural/Flexion; Stellen mit „Wiederverkörperung“ sollen gefunden werden."
+    expected: []

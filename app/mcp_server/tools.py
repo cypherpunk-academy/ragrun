@@ -16,6 +16,8 @@ from app.mcp_server.citation import (
     fetch_chapter_citation,
     fetch_citation,
     fetch_citations_batch,
+    format_ga_zitierform,
+    format_lecture_zitierform,
     format_zitierform,
     note_display_title,
     resolve_segment_slug,
@@ -53,9 +55,9 @@ _CHUNK_ID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
 )
-# Written for Philo, following Steiner — not a Steiner quotation.
+# AI-generated Philo text — not a Steiner quotation.
 _CURATED_ZITIERFORM = (
-    "Kuratiert für Philo von Freisinn, im Anschluss an Rudolf Steiner."
+    "Aus einem KI-erzeugten Text von Philo von Freisinn."
 )
 
 
@@ -135,6 +137,7 @@ def _normalize_chunk_references(raw: Any) -> list[dict[str, Any]]:
             "segment_title",
             "vortragstitel",
             "lecture_id",
+            "lecture_date",
             "ga",
         ):
             val = item.get(key)
@@ -144,6 +147,15 @@ def _normalize_chunk_references(raw: Any) -> list[dict[str, Any]]:
             val = item.get(key)
             if isinstance(val, (int, float)) and not isinstance(val, bool):
                 entry[key] = int(val)
+        if entry.get("ga"):
+            zitier = format_ga_zitierform(
+                entry.get("ga"),
+                entry.get("lecture_date"),
+                entry.get("page_start"),
+                entry.get("page_end"),
+            )
+            if zitier:
+                entry["zitierform"] = zitier
         rel = item.get("relevance")
         if isinstance(rel, (int, float)) and not isinstance(rel, bool):
             entry["relevance"] = float(rel)
@@ -1240,8 +1252,11 @@ async def search_corpus(
     quotes: str | None = None,
     author: str | None = None,
     book: str | None = None,
+    source_id: str | None = None,
 ) -> dict[str, Any]:
     """Search the corpus: original sources in ``hits``, augment in ``wegweiser``.
+
+    ``source_id`` (UUID of one work) limits the normal search to that work.
 
     Catalog quotes mode (``quotes=author|quoted``): slim hits only
     ``{author, text, return_url}``. Optional ``book`` scopes to one work;
@@ -1277,6 +1292,10 @@ async def search_corpus(
     if type_err:
         return type_err
 
+    sid = (source_id or "").strip() or None
+    if sid is not None and not _CHUNK_ID_RE.match(sid):
+        return {"error": "source_id must be a UUID", "code": "invalid_source_id"}
+
     k = max(1, min(int(limit) if limit is not None else 10, 20))
     # Retrieve enough candidates so augment can fill wegweiser after the split.
     fetch_k = min(50, max(k * 3, k + _MAX_WEGWEISER))
@@ -1285,6 +1304,7 @@ async def search_corpus(
         types=types,
         limit=fetch_k,
         engine=get_engine(),
+        source_id=sid,
     )
 
     only_originals = types is not None and all(
@@ -1548,7 +1568,13 @@ def _lecture_payload(row: dict[str, Any]) -> dict[str, Any]:
         "zyklus": int(zyklus) if zyklus is not None else None,
         "zyklus_titel": (row.get("zyklus_titel") or None),
         "has_chunks": bool(row.get("has_chunks")),
-        "zitierform": format_zitierform(display, location, None),
+        "zitierform": format_lecture_zitierform(
+            row.get("vortragstitel"),
+            row.get("reihe"),
+            ort,
+            datum,
+        )
+        or format_zitierform(display, location, None),
     }
 
 
@@ -2269,7 +2295,8 @@ async def get_ga_chunk(chunk_id: str) -> dict[str, Any]:
     ``kurzfassung`` there is already the short rendering. The result is the full
     chunk text; give it in full when the user asks for the passage, a page, or
     the wording. For open-ended GA exploration use ``search_ga`` only after an
-    explicit user request.
+    explicit user request. The result includes ``zitierform``. Copy it into the
+    source list with no parentheses. Example: GA 348, 13. Januar 1901, S. 211.
 
     Args:
         chunk_id: Payload ``chunk_id`` from ``search_ga``.
@@ -2437,6 +2464,14 @@ def _ga_hit_from_payload(payload: Mapping[str, Any], *, full: bool) -> dict[str,
         "source_type": payload.get("source_type"),
         "segment_id": payload.get("segment_id"),
     }
+    zitier = format_ga_zitierform(
+        payload.get("ga"),
+        payload.get("lecture_date"),
+        payload.get("page_start"),
+        payload.get("page_end"),
+    )
+    if zitier:
+        item["zitierform"] = zitier
     return {k: v for k, v in item.items() if v is not None and v != ""}
 
 
@@ -2640,8 +2675,9 @@ async def search_ga(
     Only call after an explicit user request to search the GA / Gesamtausgabe.
     Prefer ``get_ga_chunk`` when a ``chunk_id`` is already known. Secondary to
     search_corpus. Hits include the full chunk text; give it in full when the
-    user asks for a page, a passage, or the wording. Citations: (GA <nummer>,
-    S. <seite>); omit the page part if it is missing.
+    user asks for a page, a passage, or the wording. Each hit includes
+    zitierform. Copy it into the source list with no parentheses. Example:
+    GA 348, 13. Januar 1901, S. 183 - 184.
 
     Broad topics are grouped by lecture and spread across GA volumes, so one
     volume does not fill the list. Pass ga or lecture_id to search inside one

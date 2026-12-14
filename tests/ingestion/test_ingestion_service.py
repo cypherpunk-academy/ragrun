@@ -93,6 +93,11 @@ class FakeQdrantClient:
     async def ensure_sparse_config(self, collection: str) -> bool:
         return False
 
+    sparse_names: set[str] = set()
+
+    async def sparse_vector_names(self, collection: str) -> set[str]:
+        return set(self.sparse_names)
+
     async def upsert_points(
         self,
         collection: str,
@@ -287,6 +292,31 @@ async def test_upload_chunks_strips_soft_hyphens_before_embedding():
 
     assert embedding_client.calls
     assert embedding_client.calls[0]["texts"] == ["Wiedererkennung ist wichtig."]
+
+
+@pytest.mark.asyncio
+async def test_upload_chunks_sends_bm25_document_when_collection_has_slot():
+    service, _, qdrant_client, *_ = _service()
+    qdrant_client.sparse_names = {"bm25"}
+    chunk = _chunk_record("chunk-bm25", "hash-bm25")
+    chunk.text = "12| Die <i>moralische</i> Phan\u00adtasie"
+
+    await service.upload_chunks(collection="books", chunks=[chunk])
+
+    point = qdrant_client.upserts[0]["points"][0]
+    assert isinstance(point["vector"], dict)
+    doc = point["vector"]["bm25"]
+    assert doc["text"] == "Die moralische Phantasie"
+    assert doc["model"] == "qdrant/bm25"
+    assert doc["options"]["language"] == "german"
+    assert point["payload"]["text"] == chunk.text  # stored text unchanged
+
+
+@pytest.mark.asyncio
+async def test_upload_chunks_without_bm25_slot_keeps_plain_dense_vector():
+    service, _, qdrant_client, *_ = _service()
+    await service.upload_chunks(collection="books", chunks=[_chunk_record("c-plain", "h-plain")])
+    assert isinstance(qdrant_client.upserts[0]["points"][0]["vector"], list)
 
 
 def test_classify_chunks_detects_parent_id_change_as_payload_only():

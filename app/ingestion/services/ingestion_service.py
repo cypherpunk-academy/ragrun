@@ -10,6 +10,7 @@ from uuid import UUID, uuid4, uuid5, NAMESPACE_DNS
 
 from app.shared.models import ChunkRecord
 from app.infra.embedding_client import EmbeddingClient
+from app.infra.bm25_native import BM25_VECTOR, bm25_document, normalize_index_text
 from app.infra.qdrant_client import QdrantClient
 from app.infra.sparse_embedder import SparseEmbedder
 from app.ingestion.repositories import VectorChunksRepository
@@ -79,9 +80,7 @@ class IngestionService:
     def _prepare_embedding_text(cls, text: str) -> str:
         """Normalize chunk text for dense/sparse embedding (storage text unchanged)."""
 
-        stripped = cls._strip_markup(text)
-        stripped = cls._PARA_MARKER_RE.sub("", stripped)
-        return cls._SOFT_HYPHEN_RE.sub("", stripped)
+        return normalize_index_text(text)
 
     def __init__(
         self,
@@ -206,9 +205,13 @@ class IngestionService:
             sparse_vectors = None
             if self.sparse_embedder is not None and sparse_enabled:
                 sparse_vectors = self.sparse_embedder.embed_batch(texts)
+            # Qdrant computes the German BM25 vector itself; only send the text.
+            bm25_enabled = BM25_VECTOR in await self.qdrant_client.sparse_vector_names(collection)
 
             points = list(
-                self._build_qdrant_points(to_embed, embeddings, sparse_vectors=sparse_vectors)
+                self._build_qdrant_points(
+                    to_embed, embeddings, sparse_vectors=sparse_vectors, bm25=bm25_enabled
+                )
             )
             t0 = time.perf_counter()
             logger.info("upload_chunks: upserting %d points to Qdrant…", len(points))
@@ -504,8 +507,13 @@ class IngestionService:
         embeddings: Sequence[Sequence[float]],
         *,
         sparse_vectors: list | None = None,
+        bm25: bool = False,
     ) -> Iterable[dict[str, object]]:
-        """Convert chunk records into Qdrant point payloads."""
+        """Convert chunk records into Qdrant point payloads.
+
+        ``bm25`` adds the Qdrant-side BM25 document (slot ``bm25``) built from
+        the normalized chunk text.
+        """
 
         for i, (chunk, vector) in enumerate(zip(chunks, embeddings)):
             payload = chunk.metadata.model_dump(mode="json")
@@ -521,14 +529,14 @@ class IngestionService:
                 "payload": payload,
             }
 
+            vectors: dict[str, object] = {"": list(vector)}
             if sparse_vectors is not None and i < len(sparse_vectors):
-                sv = sparse_vectors[i]
-                point["vector"] = {
-                    "": list(vector),
-                    SparseEmbedder.VECTOR_NAME: sv,
-                }
-            else:
-                point["vector"] = list(vector)
+                vectors[SparseEmbedder.VECTOR_NAME] = sparse_vectors[i]
+            if bm25:
+                index_text = normalize_index_text(chunk.text)
+                if index_text.strip():
+                    vectors[BM25_VECTOR] = bm25_document(index_text)
+            point["vector"] = vectors if len(vectors) > 1 else list(vector)
 
             yield point
 

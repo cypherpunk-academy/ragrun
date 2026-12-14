@@ -166,6 +166,15 @@ class Settings(BaseSettings):
     embedding_prefix_query: str = ""
 
     use_hybrid_retrieval: bool = False
+    # Sparse branch on Qdrant's built-in German BM25 (slot "bm25", see
+    # app/infra/bm25_native.py) instead of fastembed vectors in "text-sparse".
+    # bm25_collection_suffix points the sparse branch at a copied collection
+    # (scripts/qdrant_copy_with_bm25.py) while the dense branch stays put.
+    bm25_native: bool = False
+    bm25_collection_suffix: str = ""
+    # search_corpus: weight of the title list in the RRF merge (1.0 = as strong
+    # as one hybrid list). 0 disables the title signal.
+    corpus_title_weight: float = 1.0
     hybrid_prefer_short_concepts: bool = True
     hybrid_short_concept_max_words: int = 2
     hybrid_short_concept_max_chars: int = 32
@@ -186,6 +195,12 @@ class Settings(BaseSettings):
     ga_search_group_by_lecture: bool = True
     ga_search_max_per_ga: int = 3
     ga_search_rerank: bool = False
+    # Fusion tuning for search_ga (plan suche-lesen-web §1a): RRF constant,
+    # weight of the BM25 list, and a bonus for queries found word for word
+    # (share of the query's 3-word shingles in the chunk; queries of 5+ words).
+    ga_search_rrf_k: int = 60
+    ga_search_sparse_weight: float = 1.0
+    ga_search_phrase_bonus: float = 0.0
     ga_search_rerank_top: int = 50
     ga_search_rerank_timeout_s: float = 3.0
     # Empty disables the rerank call even when ga_search_rerank is true.

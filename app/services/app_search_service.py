@@ -301,6 +301,14 @@ def _apply_parent_quote_hit(hit: dict[str, Any], parent: dict[str, Any]) -> None
 
 
 _MAX_SUMMARY_RESULTS = 3
+# Title path (plan suche-lesen-web §1b): a title hit is one more RRF list, not a
+# block in front of the hybrid hits. Title-only chunks (not in the hybrid pool)
+# are capped per chapter, so one matching title cannot fill the whole list.
+_TITLE_RRF_K = 60
+_MAX_TITLE_ONLY_PER_SEGMENT = 2
+# A query that is exactly a work or chapter title asks for that text: its title
+# list counts this many times as strong as a partial title match.
+_EXACT_TITLE_FACTOR = 3.0
 
 
 def _cap_summary_results(
@@ -417,6 +425,7 @@ async def _title_match_search(
     chunk_types: list[str],
     engine: Engine,
     limit: int = 10,
+    source_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Find chunks whose segment_title or source_title matches the query (ILIKE).
 
@@ -443,6 +452,7 @@ async def _title_match_search(
                         FROM rag_chunks
                         WHERE deprecated_at IS NULL
                           AND chunk_type = ANY(:types)
+                          AND (CAST(:sid AS text) IS NULL OR source_id = CAST(:sid AS text))
                           AND (
                             metadata->>'segment_title' ILIKE :q
                             OR metadata->>'source_title' ILIKE :q
@@ -452,7 +462,7 @@ async def _title_match_search(
                                WHEN lower(metadata->>'source_title') = lower(:exact) THEN 1
                                ELSE 2
                           END,
-                          updated_at DESC,
+                          CASE WHEN metadata->>'source_index' ~ '^[0-9]+$' THEN (metadata->>'source_index')::int END NULLS LAST,
                           chunk_id
                         LIMIT :lim
                     )
@@ -466,11 +476,11 @@ async def _title_match_search(
                            WHEN lower(h.metadata->>'source_title') = lower(:exact) THEN 1
                            ELSE 2
                       END,
-                      c.updated_at DESC,
+                      CASE WHEN h.metadata->>'source_index' ~ '^[0-9]+$' THEN (h.metadata->>'source_index')::int END NULLS LAST,
                       h.chunk_id
                     """
                 ),
-                {"types": chunk_types, "q": q_like, "exact": exact, "lim": limit},
+                {"types": chunk_types, "q": q_like, "exact": exact, "lim": limit, "sid": source_id},
             ).mappings().all()
         return [dict(r) for r in rows]
 
@@ -556,6 +566,67 @@ def _title_hit_to_result(row: dict[str, Any], query: str) -> dict[str, Any]:
     return item
 
 
+def _merge_title_and_hybrid(
+    title_results: list[dict[str, Any]],
+    hybrid_results: list[dict[str, Any]],
+    hybrid_scores: dict[str, float],
+    *,
+    title_weight: float,
+    limit: int,
+    query: str = "",
+) -> list[dict[str, Any]]:
+    """Fuse title hits into the hybrid ranking as a weighted RRF list.
+
+    ``hybrid_scores`` holds the hybrid RRF score of every hybrid candidate,
+    including those that are also title hits. Title hits keep their SQL order
+    (exact title first, then position in the source); chunks that the hybrid search
+    did not return count at most ``_MAX_TITLE_ONLY_PER_SEGMENT`` per chapter.
+    """
+    scored: dict[str, tuple[float, dict[str, Any]]] = {}
+    for item in hybrid_results:
+        cid = str(item.get("chunk_id") or "")
+        if cid:
+            scored[cid] = (float(item.get("score") or 0.0), item)
+
+    q_fold = " ".join(query.lower().split())
+
+    def _exact(item: dict[str, Any]) -> bool:
+        if not q_fold:
+            return False
+        for key in ("segment_title", "title", "book_title"):
+            val = item.get(key)
+            if not isinstance(val, str):
+                continue
+            t_fold = " ".join(val.lower().split())
+            # Equal, or the query is the title minus an article or a short tail.
+            if t_fold == q_fold or (q_fold in t_fold and len(q_fold) >= 0.75 * len(t_fold)):
+                return True
+        return False
+
+    per_segment: dict[tuple[str, str], int] = {}
+    rank = 0
+    for item in title_results:
+        cid = str(item.get("chunk_id") or "")
+        if not cid:
+            continue
+        in_hybrid = cid in hybrid_scores
+        if not in_hybrid:
+            seg = (str(item.get("source_id") or ""), str(item.get("segment_title") or ""))
+            used = per_segment.get(seg, 0)
+            if used >= _MAX_TITLE_ONLY_PER_SEGMENT:
+                continue
+            per_segment[seg] = used + 1
+        rank += 1
+        weight = title_weight * (_EXACT_TITLE_FACTOR if _exact(item) else 1.0)
+        score = hybrid_scores.get(cid, 0.0) + weight / (_TITLE_RRF_K + rank)
+        item["score"] = score
+        item["title_match"] = True
+        scored[cid] = (score, item)
+
+    ordered = sorted(scored.values(), key=lambda pair: pair[0], reverse=True)
+    return [item for _, item in ordered[:limit]]
+
+
 async def app_search(
     *,
     query: str,
@@ -563,10 +634,13 @@ async def app_search(
     limit: int = 20,
     collection: str | None = None,
     engine: Engine | None = None,
+    source_id: str | None = None,
 ) -> list[dict[str, Any]]:
+    """Hybrid + title search. ``source_id`` limits both paths to one work."""
     q = query.strip()
     if not q:
         return []
+    sid = (source_id or "").strip() or None
 
     assistant_slug = settings.app_default_assistant_slug
     coll = (collection or "").strip() or load_assistant_rag_collection(assistant_slug)
@@ -592,6 +666,7 @@ async def app_search(
         qdrant_client=get_qdrant_client(),
         query_prefix=prefix_query or None,
         force_sparse=settings.use_hybrid_retrieval,
+        extra_must=[{"key": "source_id", "match": {"value": sid}}] if sid else None,
     )
 
     title_types = chunk_types_for_title_search(chunk_types)
@@ -599,7 +674,7 @@ async def app_search(
         engine is not None and len(q) <= _MAX_TITLE_QUERY_LEN and bool(title_types)
     )
     if run_title_search:
-        title_coro = _title_match_search(q, title_types, engine, limit=k)
+        title_coro = _title_match_search(q, title_types, engine, limit=k, source_id=sid)
         hybrid_out, title_out = await asyncio.gather(
             hybrid_coro, title_coro, return_exceptions=True
         )
@@ -636,12 +711,14 @@ async def app_search(
             title_results.append(item)
 
     results: list[dict[str, Any]] = []
+    hybrid_scores: dict[str, float] = {}
     for snip in snippets:
         meta = _meta(snip)
         chunk_id = meta.get("chunk_id") or snip.payload.get("chunk_id")
         if not isinstance(chunk_id, str) or not chunk_id:
             continue
-        # Skip hybrid hits already covered by title search (will be merged later).
+        hybrid_scores[chunk_id] = float(snip.score)
+        # Title hits carry the same chunk; its hybrid score is added in the merge.
         if chunk_id in title_chunk_ids:
             continue
         source_id = meta.get("source_id")
@@ -762,12 +839,16 @@ async def app_search(
     await _enrich_navigation(results)
     await _enrich_navigation(title_results)
 
-    # Merge title-match results: prepend (sorted by title relevance), then hybrid.
-    # Title-match scores (0.5–1.0) are not comparable to RRF scores (~0.01–0.03),
-    # so we prepend structurally rather than mixing by score.
+    # Title hits are one more weighted RRF list (§1b), not a block in front.
     if title_results:
-        title_results.sort(key=lambda r: float(r.get("score", 0)), reverse=True)
-        merged = (title_results + results)[:k]
+        merged = _merge_title_and_hybrid(
+            title_results,
+            results,
+            hybrid_scores,
+            title_weight=float(getattr(settings, "corpus_title_weight", 1.0)),
+            limit=k,
+            query=q,
+        )
     else:
         merged = results
 

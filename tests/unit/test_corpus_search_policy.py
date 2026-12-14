@@ -50,7 +50,7 @@ def test_curated_text_is_original_hit():
     assert is_original_hit("book") is True
 
 
-def test_curated_text_citation_names_philo_and_steiner():
+def test_curated_text_citation_names_philo_ki_text():
     from app.mcp_server.tools import _curated_text_citation
 
     citation = _curated_text_citation(
@@ -58,8 +58,7 @@ def test_curated_text_citation_names_philo_and_steiner():
     )
     assert citation["return_url"] == ""
     assert citation["zitierform"] == (
-        "Soziale Gesundheit. Kuratiert für Philo von Freisinn, "
-        "im Anschluss an Rudolf Steiner."
+        "Soziale Gesundheit. Aus einem KI-erzeugten Text von Philo von Freisinn."
     )
     assert "paragraph_id" not in citation or citation["paragraph_id"] == ""
 
@@ -125,7 +124,9 @@ def test_normalize_chunk_references_keeps_ga_angabe_fields():
                 "zitierbar": False,
                 "snippet": "GA Wortlaut …",
                 "ga": "4",
+                "lecture_date": "1901-01-13",
                 "page_start": 12,
+                "page_end": 14,
                 "relevance": 0.6,
             }
         ]
@@ -135,6 +136,7 @@ def test_normalize_chunk_references_keeps_ga_angabe_fields():
     assert out[0]["snippet"] == "GA Wortlaut …"
     assert out[0]["ga"] == "4"
     assert out[0]["page_start"] == 12
+    assert out[0]["zitierform"] == "GA 4, 13. Januar 1901, S. 12 - 14"
     assert _is_ga_angabe_ref(out[0]) is True
 
 
@@ -157,6 +159,7 @@ def test_get_ga_chunk_by_payload_chunk_id(monkeypatch):
                     "page_start": 110,
                     "page_end": 111,
                     "lecture_id": "19230711c",
+                    "lecture_date": "1923-07-11",
                     "vortragstitel": "Testvortrag",
                 },
             }
@@ -173,6 +176,7 @@ def test_get_ga_chunk_by_payload_chunk_id(monkeypatch):
     assert out["zitierbar"] is False
     assert "Volltext" in out["text"]
     assert out["ga"] == "224"
+    assert out["zitierform"] == "GA 224, 11. Juli 1923, S. 110 - 111"
     client.scroll_points.assert_awaited()
     filt = client.scroll_points.await_args.kwargs["filter_"]
     assert filt["must"][0]["match"]["value"] == "ga-chunk-1"
