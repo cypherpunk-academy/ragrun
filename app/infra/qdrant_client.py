@@ -57,10 +57,14 @@ class QdrantClient:
             "hnsw_config": {"m": 64, "ef_construct": 512},
             "optimizers_config": {"default_segment_number": 2},
         }
+        from app.infra.bm25_native import BM25_VECTOR
+
+        # New collections always get the Qdrant-side BM25 slot (IDF on the server);
+        # it cannot be added to a collection later.
+        sparse: dict[str, object] = {BM25_VECTOR: {"modifier": "idf"}}
         if sparse_vector_name:
-            payload["sparse_vectors"] = {
-                sparse_vector_name: {"index": {"on_disk": False}}
-            }
+            sparse[sparse_vector_name] = {"index": {"on_disk": False}}
+        payload["sparse_vectors"] = sparse
 
         async with httpx.AsyncClient(timeout=self._httpx_timeout, headers=self.headers) as client:
             response = await client.put(f"{self.base_url}/collections/{name}", json=payload)
@@ -72,6 +76,17 @@ class QdrantClient:
             raise RuntimeError(
                 f"Failed to ensure Qdrant collection '{name}': {response.text}"
             )
+
+    async def sparse_vector_names(self, collection: str) -> set[str]:
+        """Names of the collection's sparse vector slots (empty if it does not exist)."""
+
+        async with httpx.AsyncClient(timeout=self._httpx_timeout, headers=self.headers) as client:
+            response = await client.get(f"{self.base_url}/collections/{collection}")
+        if response.status_code == 404:
+            return set()
+        response.raise_for_status()
+        params = (((response.json().get("result") or {}).get("config") or {}).get("params")) or {}
+        return set((params.get("sparse_vectors") or {}).keys())
 
     async def ensure_text_index(
         self,
