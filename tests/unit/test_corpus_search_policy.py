@@ -1,4 +1,6 @@
 """Unit tests for corpus search policy (E10, MCP split helpers)."""
+import asyncio
+
 from app.mcp_server.tools import (
     _expand_and_rank_wegweiser,
     _sort_wegweiser_raw,
@@ -35,19 +37,30 @@ def test_split_hits_and_wegweiser():
         {"chunk_type": "curated_text", "score": 0.95, "chunk_id": "cur1"},
     ]
     hits, weg = _split_hits_and_wegweiser(raw, limit_hits=5, limit_wegweiser=5)
-    assert [h["chunk_id"] for h in hits] == ["b1"]
+    assert [h["chunk_id"] for h in hits] == ["cur1", "b1"]
     assert {w["chunk_id"] for w in weg} == {"t1", "c1"}  # raw rows before wegweiser mapping
-    # curated_text is neither hit nor wegweiser (expanded via references separately)
-    assert "cur1" not in {h["chunk_id"] for h in hits}
     assert "cur1" not in {w["chunk_id"] for w in weg}
 
 
-def test_curated_text_not_original_hit():
+def test_curated_text_is_original_hit():
     from app.services.corpus_search_policy import is_augment_hit, is_original_hit
 
-    assert is_original_hit("curated_text") is False
+    assert is_original_hit("curated_text") is True
     assert is_augment_hit("curated_text") is False
     assert is_original_hit("book") is True
+
+
+def test_curated_text_citation_names_philo_ki_text():
+    from app.mcp_server.tools import _curated_text_citation
+
+    citation = _curated_text_citation(
+        {"segment_title": "Soziale Gesundheit", "title": "Sammlung"}
+    )
+    assert citation["return_url"] == ""
+    assert citation["zitierform"] == (
+        "Soziale Gesundheit. Aus einem KI-erzeugten Text von Philo von Freisinn."
+    )
+    assert "paragraph_id" not in citation or citation["paragraph_id"] == ""
 
 
 def test_wegweiser_sort_prefers_member_with_references():
@@ -111,7 +124,9 @@ def test_normalize_chunk_references_keeps_ga_angabe_fields():
                 "zitierbar": False,
                 "snippet": "GA Wortlaut …",
                 "ga": "4",
+                "lecture_date": "1901-01-13",
                 "page_start": 12,
+                "page_end": 14,
                 "relevance": 0.6,
             }
         ]
@@ -121,6 +136,7 @@ def test_normalize_chunk_references_keeps_ga_angabe_fields():
     assert out[0]["snippet"] == "GA Wortlaut …"
     assert out[0]["ga"] == "4"
     assert out[0]["page_start"] == 12
+    assert out[0]["zitierform"] == "GA 4, 13. Januar 1901, S. 12 - 14"
     assert _is_ga_angabe_ref(out[0]) is True
 
 
@@ -143,6 +159,7 @@ def test_get_ga_chunk_by_payload_chunk_id(monkeypatch):
                     "page_start": 110,
                     "page_end": 111,
                     "lecture_id": "19230711c",
+                    "lecture_date": "1923-07-11",
                     "vortragstitel": "Testvortrag",
                 },
             }
@@ -159,6 +176,7 @@ def test_get_ga_chunk_by_payload_chunk_id(monkeypatch):
     assert out["zitierbar"] is False
     assert "Volltext" in out["text"]
     assert out["ga"] == "224"
+    assert out["zitierform"] == "GA 224, 11. Juli 1923, S. 110 - 111"
     client.scroll_points.assert_awaited()
     filt = client.scroll_points.await_args.kwargs["filter_"]
     assert filt["must"][0]["match"]["value"] == "ga-chunk-1"
@@ -332,3 +350,40 @@ def test_expand_and_rank_injects_members_for_group(monkeypatch):
     assert "m1" in ids
     assert ids[0] == "m1"
     assert out[0].get("references")
+
+
+def test_attach_drawing_links_only_on_lecture_hits(monkeypatch):
+    from app.mcp_server import tools as tools_mod
+
+    def fake(source_ids):
+        assert "lec-1" in source_ids
+        return {
+            "lec-1": [
+                {
+                    "kind": "drawing",
+                    "label": "Tafelzeichnung #1",
+                    "url": "https://steiner.ragxxx.com/drawings/a.jpg",
+                    "thumb_url": "https://steiner.ragxxx.com/drawings/thumbs/a.jpg",
+                }
+            ]
+        }
+
+    monkeypatch.setattr(tools_mod, "_drawing_links_by_source", fake)
+    items = [
+        {
+            "source_id": "lec-1",
+            "citation": {"segment_kind": "vortrag", "zitierform": "X."},
+        },
+        {
+            "source_id": "lec-2",
+            "citation": {"segment_kind": "vortrag", "zitierform": "Z."},
+        },
+        {
+            "source_id": "book-1",
+            "citation": {"segment_kind": "kapitel", "zitierform": "Y."},
+        },
+    ]
+    asyncio.run(tools_mod._attach_drawing_links(items))
+    assert items[0]["links"][0]["thumb_url"].endswith("/drawings/thumbs/a.jpg")
+    assert "links" not in items[1]
+    assert "links" not in items[2]

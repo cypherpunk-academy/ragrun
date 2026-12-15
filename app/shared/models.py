@@ -234,6 +234,13 @@ class ChunkMetadata(BaseModel):
         None,
         description="Member with the same group_id, the other health and the same segment_index.",
     )
+    kuratiert: Optional[bool] = Field(
+        None,
+        description=(
+            "Hand-curated typology/concept flag. When true, MCP wegweiser includes "
+            "the full chunk text. Absent or false means augment-only."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -262,11 +269,13 @@ class ChunkMetadata(BaseModel):
         return out
 
     def model_dump(self, **kwargs: Any) -> dict[str, Any]:
-        """Omit an empty Kurzfassung so unchanged chunks are not rewritten."""
+        """Omit empty Kurzfassung and non-true kuratiert so unchanged chunks stay stable."""
         data = super().model_dump(**kwargs)
         kf = data.get("kurzfassung")
         if not isinstance(kf, str) or not kf.strip():
             data.pop("kurzfassung", None)
+        if data.get("kuratiert") is not True:
+            data.pop("kuratiert", None)
         return data
 
     @classmethod

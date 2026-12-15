@@ -1,12 +1,16 @@
 services:
   qdrant:
-    image: qdrant/qdrant:v1.11.0
+    image: qdrant/qdrant:v1.20.3
     container_name: qdrant
     restart: unless-stopped
     ports:
       - "127.0.0.1:6333:6333"
     environment:
       - QDRANT__SERVICE__API_KEY=${QDRANT_API_KEY}
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     volumes:
       - ${QDRANT_STORAGE_DIR}:/qdrant/storage
 
@@ -19,6 +23,10 @@ services:
       - "127.0.0.1:6334:6333"
     environment:
       - QDRANT__SERVICE__API_KEY=${QDRANT_API_KEY}
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     volumes:
       - ${QDRANT_STORAGE_DIR_STAGING}:/qdrant/storage
 

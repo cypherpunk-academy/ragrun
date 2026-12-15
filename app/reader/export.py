@@ -11,6 +11,7 @@ from app.reader.html import load_book_css, load_reader_js, render_chapter_html
 from app.reader.load import list_segments, load_chapter_for_paragraph
 from app.reader.r2 import r2_client, r2_configured, upload_bytes
 from app.reader.urls import chapter_object_key
+from app.services.lecture_links import build_lecture_links
 
 logger = logging.getLogger(__name__)
 
@@ -28,15 +29,23 @@ def _nav_for_export(
     return {"href": f"/books/{source_id}/{slug}.html", "title": title}
 
 
-def render_segment_html(engine: Engine, first_paragraph_id: str) -> str | None:
-    chapter = load_chapter_for_paragraph(engine, first_paragraph_id)
-    if chapter is None or not chapter.get("paragraphs"):
+def render_loaded_chapter_html(chapter: dict[str, Any]) -> str | None:
+    """Render a chapter dict from load_chapter_for_paragraph / load_chapters_for_export."""
+    if not chapter.get("paragraphs"):
         return None
     sid = str(chapter["source_id"])
+    source_type = str(chapter.get("source_type") or "book")
+    footer_links = None
+    if source_type.strip().lower() == "lecture":
+        footer_links = build_lecture_links(
+            lecture_id=str(chapter.get("lecture_id") or "") or None,
+            ga=str(chapter.get("lecture_ga") or "") or None,
+            datum=str(chapter.get("lecture_datum") or "") or None,
+        )
     return render_chapter_html(
         source_title=str(chapter.get("source_title") or ""),
         source_author=chapter.get("source_author"),
-        source_type=str(chapter.get("source_type") or "book"),
+        source_type=source_type,
         lecture_ort=str(chapter.get("lecture_ort") or ""),
         lecture_datum=str(chapter.get("lecture_datum") or ""),
         lecture_title=str(chapter.get("lecture_title") or ""),
@@ -47,7 +56,15 @@ def render_segment_html(engine: Engine, first_paragraph_id: str) -> str | None:
         prev_nav=_nav_for_export(chapter.get("prev"), sid),
         next_nav=_nav_for_export(chapter.get("next"), sid),
         inline_assets=False,
+        footer_links=footer_links,
     )
+
+
+def render_segment_html(engine: Engine, first_paragraph_id: str) -> str | None:
+    chapter = load_chapter_for_paragraph(engine, first_paragraph_id)
+    if chapter is None:
+        return None
+    return render_loaded_chapter_html(chapter)
 
 
 def export_reader(

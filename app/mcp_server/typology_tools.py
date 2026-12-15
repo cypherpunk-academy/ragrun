@@ -520,6 +520,8 @@ def typology_fields_for_search_result(meta: Mapping[str, Any]) -> dict[str, Any]
         val = meta.get(key)
         if val is not None and val != "":
             out[key] = val
+    if meta.get("kuratiert") is True:
+        out["kuratiert"] = True
     glieder = meta.get("glieder")
     if isinstance(glieder, list):
         cleaned = [str(x).strip() for x in glieder if str(x).strip()]

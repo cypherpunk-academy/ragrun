@@ -9,9 +9,9 @@ from typing import Any
 
 from app.config import settings
 from app.db.session import get_engine
-from app.reader.export import render_segment_html
+from app.reader.export import render_loaded_chapter_html
 from app.reader.html import load_book_css, load_reader_js
-from app.reader.load import list_segments
+from app.reader.load import load_chapters_for_export
 from app.reader.r2 import r2_client, r2_configured, upload_bytes
 from app.reader.site_sync import (
     diff_site_objects,
@@ -44,16 +44,18 @@ def render_site_bodies(engine) -> tuple[dict[str, tuple[bytes, str]], int]:
         ),
     }
     failed = 0
-    segments = list_segments(engine)
-    for index, seg in enumerate(segments, start=1):
-        html = render_segment_html(engine, str(seg["first_paragraph_id"]))
+    chapters = load_chapters_for_export(engine)
+    total = len(chapters)
+    logger.info("loaded %d chapters for site render (bulk)", total)
+    for index, chapter in enumerate(chapters, start=1):
+        html = render_loaded_chapter_html(chapter)
         if not html:
             failed += 1
             continue
-        key = chapter_object_key(str(seg["source_id"]), str(seg["segment_slug"]))
+        key = chapter_object_key(str(chapter["source_id"]), str(chapter["segment_slug"]))
         bodies[key] = (html.encode("utf-8"), "text/html; charset=utf-8")
         if index % 50 == 0:
-            logger.info("rendered %d/%d chapters", index, len(segments))
+            logger.info("rendered %d/%d chapters", index, total)
     return bodies, failed
 
 

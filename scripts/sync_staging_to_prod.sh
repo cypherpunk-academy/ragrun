@@ -54,8 +54,6 @@ TABLES=(
   rag_chunks
   app_paragraph_chunk
   rag_references
-  app_starter_prompts
-  llm_pricing
 )
 
 echo "🔄 Corpus sync: Staging → Production"

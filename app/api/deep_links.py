@@ -18,6 +18,7 @@ from app.db.session import get_engine
 from app.reader.html import render_chapter_html
 from app.reader.load import load_chapter_for_paragraph
 from app.reader.urls import chapter_public_url, passage_link
+from app.services.lecture_links import build_lecture_links
 
 logger = logging.getLogger(__name__)
 
@@ -93,10 +94,18 @@ def _nav_href(row: dict[str, Any] | None, *, chapter_urls: bool, source_id: str)
 
 def _render_fallback(chapter: dict[str, Any], paragraph_id: str) -> str:
     sid = str(chapter["source_id"])
+    source_type = str(chapter.get("source_type") or "book")
+    footer_links = None
+    if source_type.strip().lower() == "lecture":
+        footer_links = build_lecture_links(
+            lecture_id=str(chapter.get("lecture_id") or "") or None,
+            ga=str(chapter.get("lecture_ga") or "") or None,
+            datum=str(chapter.get("lecture_datum") or "") or None,
+        )
     return render_chapter_html(
         source_title=str(chapter.get("source_title") or ""),
         source_author=chapter.get("source_author"),
-        source_type=str(chapter.get("source_type") or "book"),
+        source_type=source_type,
         lecture_ort=str(chapter.get("lecture_ort") or ""),
         lecture_datum=str(chapter.get("lecture_datum") or ""),
         lecture_title=str(chapter.get("lecture_title") or ""),
@@ -107,6 +116,7 @@ def _render_fallback(chapter: dict[str, Any], paragraph_id: str) -> str:
         prev_nav=_nav_href(chapter.get("prev"), chapter_urls=False, source_id=sid),
         next_nav=_nav_href(chapter.get("next"), chapter_urls=False, source_id=sid),
         inline_assets=True,
+        footer_links=footer_links,
     )
 
 

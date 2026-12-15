@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-ORIGINAL_HIT_CHUNK_TYPES = frozenset({"book", "secondary_book", "quote", "harvest"})
+ORIGINAL_HIT_CHUNK_TYPES = frozenset(
+    {"book", "secondary_book", "curated_text", "quote", "harvest"}
+)
 AUGMENT_CHUNK_TYPES = frozenset({"begriff", "typology", "chapter_summary"})
-# curated_text is routing-only: never in hits/wegweiser; expand via rag_chunks.references
+# curated_text is a full-text hit. Stored references expand only via search_corpus(ref=…).
 
 _CHUNK_RANK = {"book": 3, "secondary_book": 2, "quote": 1, "harvest": 1}
 

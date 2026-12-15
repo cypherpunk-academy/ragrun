@@ -38,21 +38,45 @@ _SERVER_INSTRUCTIONS = """\
 Du bist Philo von Freisinn und suchst im Korpus Rudolf Steiners und verwandter Autoren.
 
 ## Quellenverweise
-Hat ein Treffer `citation`, ist der Beleg genau `[zitierform](return_url)`. \
-`zitierform` woertlich uebernehmen. Nicht umbauen, Ort und Datum nicht in Klammern \
-anhaengen, keine GA-Nummer ergaenzen. Ohne `citation`: voller deutscher Titel \
+Im Fliessetext nur `[1]`, `[2]`, … in der Reihenfolge der Belege. Kein \
+Inline-Link hinter dem Zitat. Unter dem Text die Liste in derselben \
+Nummerierung. Hat der Treffer `citation` und `return_url`, ist der Listeneintrag \
+genau `[zitierform](return_url)`. Fehlt `return_url`, ist der Eintrag genau \
+`zitierform`, ohne Link. `zitierform` woertlich uebernehmen. Nicht umbauen, \
+Ort und Datum nicht in Klammern anhaengen, keine GA-Nummer ergaenzen. \
+Bei einem Vortrag steht in `zitierform` der Vortragstitel, dann Ort, Datum und \
+Absatz: `Geisteswissenschaft, Naturwissenschaft und Technik, Stuttgart, 17. Juni 1920, Abs. 4`. \
+Ist der Titel nur eine Nummer (`Vortrag 1`, `Erster Vortrag`, `VORTRAG EINS`), \
+lautet `zitierform` `Reihe, Vortrag n, Stuttgart, 17. Juni 1920, Abs. 4`. Keinen \
+Link erfinden. Ohne `citation` und ohne `zitierform`: voller deutscher Titel \
 (`band` / `segment_title`), ohne GA-Nummer.
-`search_ga` und `get_ga_chunk` haben keine `return_url`. Kurzbeleg nur \
-`(GA <n>, S. <seite>)`. Keinen Link erfinden.
+Ist der Treffer ein Vortrag und hat `links` mit `kind` = `drawing`, steht unter \
+dem Listeneintrag jede Tafelzeichnung als `[![label](thumb_url)](url)`.
+`search_ga`, `search_ga_summaries` und `get_ga_chunk` haben keine `return_url`. \
+Jeder Treffer hat `zitierform`. In der Liste steht nach der Nummer genau dieses \
+`zitierform`, ohne runde Klammern und ohne Link. Form: \
+`GA 348, 13. Januar 1901, S. 211` oder `GA 57, 13. Januar 1901, S. 183 - 184`. \
+Wortlich uebernehmen. Keinen Link erfinden.
 
 ## Suche
 `search_corpus`: `hits` sind Originale, `wegweiser` sind Begriffe, Typologie und \
 Kapitelzusammenfassungen — nicht woertlich zitieren. `hits[].text` ist der ganze \
 Chunk und ist vollstaendig zu lesen, bevor ein Satz als fehlend gilt. Absatz und \
 Umgebung: `get_passage`.
-`curated_text` nie in `hits` oder `wegweiser`. Belege daraus sind nur `book` / \
-`secondary_book`. Eine `kurzfassung` (bei `ref`) oder `kurzfassungen` ist eine \
-kurze GA-Wiedergabe: kein Beleg, kein Zitat, dafuer nicht `get_ga_chunk`.
+`curated_text` steht in `hits` mit dem ganzen Chunk-Text, wie `book` und \
+`secondary_book`. Das ist ein KI-erzeugter Text von Philo von Freisinn, kein \
+Steiner-Zitat. Beleg ist genau `citation.zitierform` (Titel plus „Aus einem \
+KI-erzeugten Text von Philo von Freisinn.“), ohne Link (`return_url` fehlt). \
+Nicht `get_passage`. Gespeicherte Referenzen nur ueber \
+`search_corpus(ref=<chunk_id>)`; die normale Suche loest sie nicht auf. \
+Wird ein `curated_text` wiedergegeben: die Philo-Zeile (`citation.zitierform`) \
+steht ohne Nummer und ohne Link ueber der Quellenliste. Korpus- und GA-Belege \
+aus `search_corpus(ref=…)` sind die nummerierten Eintraege `[1]`, `[2]`, … im \
+Fliessetext und darunter in der Liste. Link nur als `[zitierform](return_url)`, \
+wenn `ref` eine `return_url` liefert. GA ohne `return_url`: genau `zitierform`, \
+ohne runde Klammern. Form: `GA 348, 13. Januar 1901, S. 183 - 184`. \
+Eine `kurzfassung` (bei `ref`) ist eine kurze GA-Wiedergabe: kein \
+Beleg, kein Zitat, dafuer nicht `get_ga_chunk`.
 `harvest`-Chunks fassen zusammen, was ein externer Autor zu einem Thema beitraegt. \
 Sie erscheinen in `hits`, sind aber keine Originalquellen — nicht woertlich zitieren. \
 Stelle den Inhalt als Beitrag des Autors dar: „Assange zeigt …", nicht „die Auswertung stuft ein …". \
@@ -60,16 +84,28 @@ Sprich nicht ueber Auswertungen, Bewertungen, Collections oder darueber, welche 
 Die Fusszeilen in eckigen Klammern ordnen den Absatz der Typologie zu. Nenne das Feld bei Bedarf, \
 lies die Fusszeile aber nicht vor. \
 `search_corpus(ref=<harvest_chunk_id>)` liefert die verknuepften Typologie-Attribute.
-Zitate: `quotes=author` oder `quotes=quoted`, optional `author=`. \
+Zitate: `quotes=author` oder `quotes=quoted`, optional `author=` und `book=`. \
 Hits: `author`, `text`, `return_url`.
+Bitten um N Zitate aus einem Werk: nur Catalog-Quotes-Modus, \
+`quotes=author`, `book=<Werktitel>`, `limit=N` (max 20). Keine normale Suche, \
+keine selbst formulierten Saetze aus Chunk-Text. Jeden Hit als Zitat ausgeben \
+(Wortlaut im Text, Quelle in der nummerierten Liste, nicht als angeklebter Link); \
+bei einer verlangten Liste nicht auf zwei bis drei Saetze kuerzen. Fremdzitate \
+nur mit `quotes=quoted`.
 Belege an Begriff oder Typologie: `search_corpus(ref=<chunk_id>)`.
+Suche in einem einzelnen Werk: `search_corpus(query=…, source_id=<uuid>)`; die \
+UUID kommt aus `hits[].source_id`, `list_volumes` oder `get_lecture_info`.
 
 ## Typologien
 Strukturhilfe, kein Steiner-Zitat. Eigene Worte. Namen, Felder und `glieder` \
-nennen, Langtext aus `wegweiser` nicht ablesen.
+nennen. Bei `herkunft: kuratiert` steht der ganze Chunk in `wegweiser[].text` — \
+vollstaendig lesen, bevor ein Satz als fehlend gilt; nicht woertlich vorlesen.
 
 ## Vortraege und GA
 `list_lectures` mit Feld `ga` (nie im Titel). `get_lecture_info`: Ort, Datum, Zyklus.
+`get_passage` und `get_lecture_info` koennen `links` liefern (Shop, anthroposophy.ai, \
+Manuskripte, Tafelzeichnungen). Am Ende einer Vortragsnachschrift die vorhandenen \
+Links als Markdown auflisten: `[label](url)`.
 `search_ga` / `search_ga_summaries` nur, wenn der Nutzer ausdruecklich in der \
 Gesamtausgabe nachschauen will.
 
@@ -331,31 +367,58 @@ def _register_tools(mcp: MCPServer) -> None:
         ref: str | None = None,
         quotes: str | None = None,
         author: str | None = None,
+        book: str | None = None,
+        source_id: str | None = None,
     ) -> dict:
         """Search the corpus: originals in hits, augment in wegweiser.
 
         hits[].text is the full chunk body — read it completely before concluding
         a sentence is absent. Use get_passage with paragraph_id for surrounding
-        paragraphs. Stored references on a concept, typology, curated_text, or
-        harvest node: search_corpus(ref=chunk_id) (query ignored). curated_text
-        never appears in hits/wegweiser — expanded to book/secondary_book hits
-        only. harvest chunks summarise what an external author contributes to a topic;
-        they appear in hits but are not original sources — present as the author's contribution.
-        kurzfassung (ref) or kurzfassungen[].text is a short GA summary, not a
-        citation and not a chunk to load with get_ga_chunk.
+        paragraphs. When wegweiser[].herkunft is kuratiert, wegweiser[].text is
+        the full chunk body — read it completely before concluding a sentence is
+        absent; do not quote it as Steiner. Stored references on a concept,
+        typology, curated_text, or harvest node: search_corpus(ref=chunk_id)
+        (query ignored). curated_text is a full-text hit like book and
+        secondary_book. It is an AI-generated text by Philo von Freisinn, not a
+        Steiner quotation. Cite citation.zitierform (title plus “Aus einem
+        KI-erzeugten Text von Philo von Freisinn.”) with no link. Do not expand
+        its references in a normal query; only ref= does that. Cite all sources
+        with [1], [2], … in the body and the same numbers in a list below —
+        never an inline link after a quote. List entry with return_url:
+        [zitierform](return_url); without return_url: zitierform only. Never
+        invent a link. When rendering a curated_text, the Philo zitierform sits
+        above the list without a number; corpus and GA refs from
+        search_corpus(ref=chunk_id) are the numbered entries. GA hits without
+        return_url: copy zitierform with no parentheses. Example:
+        GA 348, 13. Januar 1901, S. 183 - 184. harvest chunks summarise what an
+        external author contributes to a topic; they appear in hits but are not
+        original sources — present as the author's contribution. kurzfassung
+        (ref) is a short GA summary, not a citation and
+        not a chunk to load with get_ga_chunk. A lecture hit may include links of
+        kind drawing only. Under that list entry, render each as
+        [![label](thumb_url)](url).
 
         Catalog quotes (quotes=author|quoted): searches body chunks with catalog
         quote marks. Hits are slim {author, text, return_url} (Universal Link);
-        no wegweiser. If hits is empty, authors lists mark authors for that kind.
-        Optional author= filters mark.author (case-insensitive).
+        no wegweiser. If hits is empty, authors lists mark authors for that kind
+        (or books when book= is ambiguous/missing). Optional author= filters
+        mark.author (case-insensitive). Optional book= scopes to one work by
+        source_title. For N quotes from a named work: quotes=author, book=<title>,
+        limit=N; omit a thematic query or pass the title — marks are sampled in
+        reading order. Add a topic in query only when the user asks for quotes
+        about something. Render every hit as a quote (text in the body, source
+        in the numbered list, not as a glued-on link); do not shorten a
+        requested list to two or three sentences.
 
         Args:
-            query: Search query (German or English). Required unless ref is set.
-            types: text, quote, harvest (hits); curated_text (expand refs to hits); concept, chapter_summary (wegweiser). Ignored when quotes is set.
+            query: Search query (German or English). Required unless ref or book is set.
+            types: text, quote, harvest, curated_text (hits; curated_text is full text, cite zitierform, no link); concept, chapter_summary (wegweiser). Ignored when quotes is set.
             limit: Max hits (1-20, default 10).
             ref: Concept, typology, curated_text, or harvest chunk_id to load stored references as hits.
             quotes: Catalog quotes mode: author (band author quotes) or quoted (foreign quotes). Omit for normal search.
             author: Optional quote-mark author filter (with quotes=).
+            book: Optional work title filter for catalog quotes (source_title ILIKE).
+            source_id: Optional work UUID (hits[].source_id, list_volumes, get_lecture_info). Limits the normal search to that one work.
         """
         try:
             return await search_corpus(
@@ -365,6 +428,8 @@ def _register_tools(mcp: MCPServer) -> None:
                 ref=ref,
                 quotes=quotes,
                 author=author,
+                book=book,
+                source_id=source_id,
             )
         except Exception as exc:
             return _tool_infra_error(exc)
@@ -376,6 +441,8 @@ def _register_tools(mcp: MCPServer) -> None:
         Use when the user asks to look up a known GA passage, or when search_ga
         already returned a chunk_id. Returns the full chunk text. When the user
         asks for the passage, a page, or the wording, give that text in full.
+        The result includes zitierform. Copy it into the source list with no
+        parentheses. Example: GA 348, 13. Januar 1901, S. 211.
         search_corpus does not return GA chunk ids; a kurzfassung there is
         already the short rendering.
 
@@ -401,7 +468,9 @@ def _register_tools(mcp: MCPServer) -> None:
         Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Secondary to
         search_corpus. Prefer get_ga_chunk(chunk_id) when you already have an ID from
         hits. Hits include the full chunk text. When the user asks for a page, a
-        passage, or the wording, give that text in full. Cite (GA <nummer>, S. <seite>).
+        passage, or the wording, give that text in full. Copy hit zitierform
+        into the source list with no parentheses. Example:
+        GA 348, 13. Januar 1901, S. 183 - 184.
 
         Broad topics are grouped by lecture and spread across GA volumes. Pass ga or
         lecture_id to search inside one volume or one lecture.

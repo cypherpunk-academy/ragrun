@@ -183,3 +183,46 @@ def test_build_wegweiser_includes_glieder():
     entry = _build_wegweiser(raw, meta)
     assert entry["glieder"] == ["Ich-Sinn", "Gedankensinn"]
     assert entry["herkunft"] == "augment"
+    assert "text" not in entry
+
+
+def test_build_wegweiser_kuratiert_sends_full_text():
+    from app.mcp_server.tools import _build_wegweiser
+
+    body = (
+        "Ähnlich bei der Frage, wie in Umkleiden mit sichtbaren männlichen "
+        "Geschlechtsteilen einer Frau umzugehen ist."
+    )
+    raw = {
+        "chunk_id": "member-1",
+        "chunk_type": "typology",
+        "score": 0.7,
+        "segment_title": "Die Ideologie wird zum Gesetz",
+        "typology_role": "member",
+        "text": body,
+        "kurztext": "Kurzfassung ohne Umkleiden.",
+        "schlagsatz": "Die Überzeugung Einzelner wird zum Gesetz.",
+    }
+    meta = {
+        "typology_slug": "soziale-gesundheit",
+        "typology_role": "member",
+        "kuratiert": True,
+        "kurztext": "Kurzfassung ohne Umkleiden.",
+        "schlagsatz": "Die Überzeugung Einzelner wird zum Gesetz.",
+        "health": "krank",
+    }
+    entry = _build_wegweiser(raw, meta)
+    assert entry["herkunft"] == "kuratiert"
+    assert entry["text"] == body
+    assert "kurztext" not in entry
+    assert "schlagsatz" not in entry
+
+
+def test_typology_fields_include_kuratiert():
+    fields = typology_fields_for_search_result(
+        {"chunk_type": "typology", "typology_role": "member", "kuratiert": True}
+    )
+    assert fields["kuratiert"] is True
+    assert "kuratiert" not in typology_fields_for_search_result(
+        {"chunk_type": "typology", "typology_role": "member", "kuratiert": False}
+    )

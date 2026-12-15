@@ -178,6 +178,39 @@ async def dense_retrieve(
     return capped
 
 
+async def _sparse_points(
+    *,
+    lex: str,
+    limit: int,
+    collection: str,
+    qdrant_client: QdrantClient,
+    sparse_embedder: SparseEmbedder | None,
+    filter_: Mapping[str, object] | None,
+) -> list[Mapping[str, object]]:
+    """Run the BM25 branch: Qdrant-native German BM25 or fastembed vectors."""
+
+    if getattr(settings, "bm25_native", False):
+        coll = collection + (getattr(settings, "bm25_collection_suffix", "") or "")
+        return list(
+            await qdrant_client.search_bm25_points(coll, lex, limit=limit, filter_=filter_)
+            or []
+        )
+    if sparse_embedder is None:
+        from app.core.providers import get_sparse_embedder
+        sparse_embedder = get_sparse_embedder()
+    sv = sparse_embedder.embed_query(lex)
+    return list(
+        await qdrant_client.search_sparse_points(
+            collection=collection,
+            indices=sv["indices"],
+            values=sv["values"],
+            limit=limit,
+            filter_=filter_,
+        )
+        or []
+    )
+
+
 async def sparse_retrieve(
     *,
     query: str,
@@ -191,22 +224,18 @@ async def sparse_retrieve(
     sparse_query: str | None = None,
     extra_must: Sequence[Mapping[str, object]] | None = None,
 ) -> list[RetrievedSnippet]:
-    """Sparse-only BM25 retrieval using fastembed sparse vectors."""
-
-    if sparse_embedder is None:
-        from app.core.providers import get_sparse_embedder
-        sparse_embedder = get_sparse_embedder()
+    """Sparse-only BM25 retrieval (fastembed vectors or Qdrant-native BM25)."""
 
     mult = getattr(settings, "retrieval_overfetch_multiplier", 2)
     limit = max(k * mult, k + 30)
     lex = sparse_query if sparse_query is not None else query
-    sv = sparse_embedder.embed_query(lex)
     try:
-        sparse_raw = await qdrant_client.search_sparse_points(
-            collection=collection,
-            indices=sv["indices"],
-            values=sv["values"],
+        sparse_raw = await _sparse_points(
+            lex=lex,
             limit=limit,
+            collection=collection,
+            qdrant_client=qdrant_client,
+            sparse_embedder=sparse_embedder,
             filter_=payload_filter(
                 worldview, book_types, author=author, extra_must=extra_must
             ),
@@ -255,7 +284,7 @@ async def hybrid_retrieve(
     if (not settings.use_hybrid_retrieval and not force_sparse) or k_sparse <= 0:
         return dense_hits
 
-    if sparse_embedder is None:
+    if sparse_embedder is None and not getattr(settings, "bm25_native", False):
         # Lazy-load the singleton so callers don't need to thread it through
         try:
             from app.core.providers import get_sparse_embedder
@@ -267,14 +296,14 @@ async def hybrid_retrieve(
     sparse_hits: list[RetrievedSnippet] = []
     try:
         lex = sparse_query if sparse_query is not None else query
-        sv = sparse_embedder.embed_query(lex)
         mult = getattr(settings, "retrieval_overfetch_multiplier", 2)
         limit_sparse = max(k_sparse * mult, k_sparse + 30)
-        sparse = await qdrant_client.search_sparse_points(
-            collection=collection,
-            indices=sv["indices"],
-            values=sv["values"],
+        sparse = await _sparse_points(
+            lex=lex,
             limit=limit_sparse,
+            collection=collection,
+            qdrant_client=qdrant_client,
+            sparse_embedder=sparse_embedder,
             filter_=payload_filter(
                 worldview, book_types, author=author, extra_must=extra_must
             ),
@@ -342,6 +371,8 @@ def _rrf_fuse(
     *,
     k_rrf: int = 60,
     k_fused: int = 30,
+    dense_weight: float = 1.0,
+    sparse_weight: float = 1.0,
 ) -> list[RetrievedSnippet]:
     scores: dict[str, float] = {}
     seen: dict[str, RetrievedSnippet] = {}
@@ -354,8 +385,8 @@ def _rrf_fuse(
                 seen[chunk_id] = item
             scores[chunk_id] = scores.get(chunk_id, 0.0) + weight * (1.0 / (k_rrf + rank))
 
-    _bump(dense_hits, 1.0)
-    _bump(sparse_hits, 1.0)
+    _bump(dense_hits, dense_weight)
+    _bump(sparse_hits, sparse_weight)
 
     ordered = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
     fused: list[RetrievedSnippet] = []

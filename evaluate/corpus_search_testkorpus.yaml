@@ -1,0 +1,483 @@
+# search_corpus cases (E2) from "Philo Test-Suite – 24 Anfragen", sheet "Anfragen".
+# Plan: ragxxx/plans/in_progress/suche-lesen-web-testkorpus-baseline.md
+#
+# status: draft   -> query/expected still missing; eval skips it
+#         review  -> filled by Claude (2026-12-11), waiting for Michael's OK; eval runs it
+#         ready   -> confirmed; eval runs it
+#         observe -> no expected places; eval runs it and only reports the hit list and diffs
+#         dialog  -> E1 only, never run automatically
+# hint: "Bestanden, wenn ..." from the sheet, shortened, plus E1 findings. Not used by the eval.
+# baseline_probe: ranks seen on 2026-12-11 (local Qdrant, before any change). Not used by the eval.
+#
+# expected: relevance 2 = Hauptstelle, 1 = further expected place. Empty list = negative case.
+# Matching: a hit matches an expected item when ALL keys given in the item match the hit
+#   (chunk_id | source_id | segment_title). Curated texts share one source_id per collection,
+#   so they are matched by source_id + segment_title.
+# expected_wegweiser: matched by kind + titel (exact) or titel_prefix.
+cases:
+  - id: A1
+    status: review
+    block: A
+    tool: search_corpus
+    prompt: "Wo sagt Steiner, dass das «Ding an sich» eine unberechtigte Hypothese ist? Gib mir den Wortlaut."
+    query: "Ding an sich unberechtigte Hypothese"
+    query_raw: true
+    limit: 10
+    tags: [content, question]
+    hint: "Die Philosophie der Freiheit, Kap. VII, Abs. 4; Parallelstelle Goethes Weltanschauung. E1: bestanden (erste Quelle ohne Link: Beleg-Fehler, kein Ranking)."
+    baseline_probe: "PdF VII §4 Rang 4, Goethes Weltanschauung Rang 1"
+    expected:
+      - {chunk_id: "3a96233a-5284-5581-9f3a-f3d7833e4108", relevance: 2}   # PdF VII §4
+      - {chunk_id: "83b727de-5dc8-543d-b7a5-cc237d360a9d", relevance: 1}   # Goethes Weltanschauung, Persönlichkeit und Weltanschauung
+    expected_wegweiser:
+      - {kind: chapter_summary, titel: "VII GIBT ES GRENZEN DES ERKENNENS?"}
+
+  - id: A2
+    status: draft
+    block: A
+    tool: quotes
+    prompt: "Gib mir fünf Zitate aus dem Nietzsche-Buch."
+    query: null
+    quotes: author
+    book: "Nietzsche"
+    limit: 5
+    tags: [quotes, fuzzy-book]
+    hint: "Werk „Friedrich Nietzsche. Ein Kämpfer gegen seine Zeit“ erkannt, fünf Zitate aus diesem Werk. E1: teilweise (Kursive gehen verloren: Darstellung, kein Ranking)."
+    expected_book: "Friedrich Nietzsche. Ein Kämpfer gegen seine Zeit"
+    expected: []
+
+  - id: A3
+    status: review
+    block: A
+    tool: search_corpus
+    prompt: "Wie beschreibt Steiner die vier Epochen der Gedankenentwicklung, und wo beginnt jede?"
+    query: "vier Epochen der Gedankenentwicklung"
+    query_raw: true
+    limit: 10
+    tags: [content, wegweiser, structure]
+    hint: "Die Rätsel der Philosophie. E1: nicht bestanden — nur die Einleitung gefunden, die Epochen gehören zu eigenen Kapiteln (Absätze aus Michaels Notiz)."
+    baseline_probe: "Einleitung §15 Rang 1; keines der vier Epochen-Kapitel in Top 10; Typologie im Wegweiser"
+    expected:
+      - {chunk_id: "525da5d0-c1e9-5656-b915-64c2bb51bf26", relevance: 2}   # 1. Epoche: Griechische Denker §49
+      - {source_id: "d64fa532-6040-4fc2-9c43-ed4e5368bb92", segment_title: "DAS GEDANKENLEBEN VOM BEGINN DER CHRISTLICHEN ZEITRECHNUNG BIS ZU JOHANNES SCOTUS ODER ERIGENA", relevance: 2}   # 2. Epoche
+      - {chunk_id: "3d04a06d-f500-5047-86b8-04c5d7f51762", relevance: 2}   # 3. Epoche: Zeitalter Kants und Goethes §13
+      - {chunk_id: "8c5eddfc-f16e-53b3-bf25-9c62e22200a6", relevance: 2}   # 4. Epoche: Jüngstes Zeitalter §12
+      - {chunk_id: "a5568ad8-99e8-54c4-b8d3-daf47b74c343", relevance: 1}   # Orientierung über die Leitlinien §15
+    expected_wegweiser:
+      - {kind: typology, titel: "4 Epochen der Gedankenentwicklung"}
+
+  - id: A4
+    status: review
+    block: A
+    tool: search_corpus
+    prompt: "Was meint Goethe mit der Urpflanze, und was macht Steiner daraus erkenntnistheoretisch?"
+    query: "Urpflanze Goethe Erkenntnistheorie"
+    query_raw: true
+    limit: 10
+    tags: [content, typemix]
+    hint: "Goethes Weltanschauung und Grundlinien einer Erkenntnistheorie. E1: bestanden."
+    baseline_probe: "Goethes Weltanschauung Rang 2 (Goethe und Hegel) und 6 (Metamorphosenlehre); Grundlinien nicht in Top 10"
+    expected:
+      - {source_id: "64e881df-0501-4815-9b0c-6cf545c383b6", segment_title: "DIE METAMORPHOSENLEHRE", relevance: 2}
+      - {chunk_id: "e849bb82-8062-5e9f-8408-d8a47f3ef4c4", relevance: 2}   # Grundlinien, E. Das Naturerkennen §40 (Typus)
+      - {source_id: "64e881df-0501-4815-9b0c-6cf545c383b6", relevance: 1}  # sonst Goethes Weltanschauung
+    expected_wegweiser:
+      - {kind: begriff, titel: "Urpflanze"}
+
+  - id: B1
+    status: review
+    block: B
+    tool: search_corpus
+    prompt: "Ich habe um elf Uhr abends nach zwei Wodka eine Entscheidung getroffen. Niemand hat mich gezwungen. War ich frei?"
+    query: "Entscheidung nach Alkohol frei oder unfrei"
+    query_raw: true
+    limit: 10
+    tags: [question, no-term, typemix]
+    hint: "Die Philosophie der Freiheit; kuratierter Text zur unfreien Entscheidung. E1: bestanden."
+    baseline_probe: "kuratierter Text Rang 1, 3, 5, 7; PdF Rang 2 und 8"
+    expected:
+      - {source_id: "43144e41-1d73-4708-8d99-588516374efc", segment_title: "Kann eine Entscheidung unfrei sein, obwohl dich niemand gezwungen hat?", relevance: 2}
+      - {source_id: "4b8e4c2a-3f1b-4d2e-9c4a-8e4f4b2c3a1d", relevance: 1}  # Die Philosophie der Freiheit
+    expected_wegweiser: []
+
+  - id: B2
+    status: review
+    block: B
+    tool: search_corpus
+    prompt: "Was ist der Unterschied zwischen sittlichem Geschmack und dem Handeln aus sittlicher Einsicht?"
+    query: "sittlicher Geschmack Handeln aus sittlicher Einsicht"
+    query_raw: true
+    limit: 10
+    tags: [content, wegweiser]
+    hint: "Die Philosophie der Freiheit, Kap. IX (Triebfedern / Motive); Typologie. E1: bestanden."
+    baseline_probe: "PdF IX Rang 1 (§27) und 6 (§20); die Stelle „Takt oder sittlicher Geschmack“ (§11) nicht in Top 10"
+    expected:
+      - {chunk_id: "887763b2-5a2b-5573-8d41-af13f876c6dc", relevance: 2}   # PdF IX §11 „Takt oder sittlichen Geschmack“
+      - {source_id: "4b8e4c2a-3f1b-4d2e-9c4a-8e4f4b2c3a1d", segment_title: "IX DIE IDEE DER FREIHEIT", relevance: 1}
+    expected_wegweiser:
+      - {kind: typology, titel_prefix: "Handeln aus sittlicher Einsicht"}
+      - {kind: typology, titel: "4 Stufen der sittlichen Triebfedern"}
+
+  - id: B3
+    status: review
+    block: B
+    tool: search_corpus
+    prompt: "Ist der Kopf des sozialen Organismus nicht das Geistesleben?"
+    query: "Kopf des sozialen Organismus Wirtschaftsleben Geistesleben"
+    query_raw: true
+    limit: 10
+    tags: [content, false-premise]
+    hint: "Vortrag Dornach, 22.03.1919, Abs. 3 und 4. E1: bestanden."
+    baseline_probe: "Vortrag 22.03.1919 nicht in Top 10, nur als Kapitelzusammenfassung im Wegweiser"
+    expected:
+      - {chunk_id: "c366b63e-cf4f-5564-bb5c-1cc2f639f035", relevance: 2}   # Dornach 22.03.1919 §3 (–4)
+      - {source_id: "356cb684-639d-5eb3-86a3-d306d45e3aed", relevance: 1}  # derselbe Vortrag
+    expected_wegweiser:
+      - {kind: chapter_summary, titel: "ZWEITER VORTRAG Dornach, 22. März 1919"}
+
+  - id: B4
+    status: review
+    block: B
+    tool: search_corpus
+    prompt: "Erklär mir, warum Arbeit keine Ware sein darf – so, dass es meine Kollegin im Betrieb versteht."
+    query: "Arbeit keine Ware"
+    query_raw: true
+    limit: 10
+    tags: [content, typemix, flood]
+    hint: "Die Kernpunkte der sozialen Frage oder Aufsätze über die Dreigliederung; kuratierter Text. E1: bestanden."
+    baseline_probe: "alle 10 Treffer aus demselben kuratierten Text; Kernpunkte nicht in Top 10"
+    expected:
+      - {source_id: "304d3305-8ddb-4a21-b0ad-e6649d974571", segment_title: "Warum darf Arbeit keine Ware sein?", relevance: 2}
+      - {chunk_id: "e216c0c6-782b-5da1-b785-bba580c7ccfd", relevance: 1}   # Kernpunkte I §30 (Arbeitskraft als Ware)
+    expected_wegweiser: []
+
+  - id: C1
+    status: review
+    block: C
+    tool: search_corpus
+    prompt: "Betrachte die Frage „Gibt es einen freien Willen?“ aus drei sehr verschiedenen Weltanschauungen."
+    query: "freier Wille zwölf Weltanschauungen"
+    query_raw: true
+    limit: 10
+    tags: [wegweiser, typemix]
+    hint: "Typologie zwölf Weltanschauungen; Sigismund von Gleich; Zyklus „Der menschliche und der kosmische Gedanke“. E1: bestanden."
+    baseline_probe: "von Gleich Rang 1, 3, 4; Der menschliche und der kosmische Gedanke Rang 2, 5–7; Typologie im Wegweiser"
+    expected:
+      - {source_id: "908fc041-096e-4440-8593-b3267b712bf5", relevance: 1}  # von Gleich, Die Wahrheit als Gesamtumfang aller Weltanschauungen
+      - {chunk_id: "51d15ea7-0bab-5d57-be05-7039257ee555", relevance: 1}   # Der menschliche und der kosmische Gedanke, 3. Vortrag
+    expected_wegweiser:
+      - {kind: typology, titel: "12 Weltanschauungen"}
+
+  - id: C2
+    status: review
+    block: C
+    tool: search_corpus
+    prompt: "Was haben die vier Freiheiten freier Software mit dem freien Geistesleben zu tun – und wo reicht die Parallele nicht?"
+    query: "vier Freiheiten freier Software"
+    query_raw: true
+    limit: 10
+    tags: [typemix, english]
+    hint: "Stallman: Definition Kap. 3 (mit „study how the program works“) vor der Rede Kap. 20; kuratierter Text zu Open Source. E1: teilweise — Links Abs. 45→41 und 13→11 falsch (Absatz-Mapping), Zitate übersetzt."
+    baseline_probe: "Kap. 3 §8 Rang 5, Kap. 20 Rang 2/3; kuratierter Open-Source-Text nicht in Top 10 (Mitmach-Text Rang 1)"
+    expected:
+      - {chunk_id: "f44612c4-46e7-5acc-8e66-927de7c6ebea", relevance: 2}   # Free Software Definition, Kap. 3 §8
+      - {source_id: "304d3305-8ddb-4a21-b0ad-e6649d974571", segment_title: "Das volle Geistesleben und ein halbes Wirtschaftsleben der Open-Source-Bewegung", relevance: 2}
+      - {chunk_id: "260e831b-3621-5eb5-baad-3b31b49169b2", relevance: 1}   # Kap. 20 §46
+    expected_wegweiser:
+      - {kind: typology, titel_prefix: "Freiheit 1 – Untersuchen"}
+
+  - id: C3
+    status: review
+    block: C
+    tool: search_corpus
+    prompt: "Vergleiche Silvio Gesells Schwundgeld mit Steiners alterndem Geld."
+    query: "Schwundgeld Gesell alterndes Geld"
+    query_raw: true
+    limit: 10
+    tags: [typemix]
+    hint: "Kuratierter Text; Nationalökonomischer Kurs. E1: bestanden."
+    baseline_probe: "Gesell (kuratiert) Rang 1; NÖK Vortrag 9 Rang 2–4"
+    expected:
+      - {source_id: "f30fec27-f17e-45a4-8118-69b3b07f5061", segment_title: "Silvio Gesell (1862–1930)", relevance: 2}
+      - {chunk_id: "dbe4acda-3342-56f4-84f2-51140f16e4aa", relevance: 2}   # NÖK Vortrag 9 (04.08.1922), Geld verliert Wert
+      - {source_id: "304d3305-8ddb-4a21-b0ad-e6649d974571", segment_title: "Die drei Arten des Geldes", relevance: 1}
+    expected_wegweiser: []
+
+  - id: C4
+    status: review
+    block: C
+    tool: search_corpus
+    prompt: "Was sagt Julian Assange über Überwachung, und in welches Feld der sozialen Gesundheit gehört das?"
+    query: "Assange Überwachung"
+    query_raw: true
+    limit: 10
+    tags: [typemix, wegweiser, harvest]
+    hint: "Harvest Assange; Typologie-Feld Recht → Geist (krank). E1: bestanden."
+    baseline_probe: "nur Harvest-Treffer; „Pathologien der Macht: Überwachung“ Rang 4; Typologie nicht im Wegweiser"
+    expected:
+      - {chunk_id: "4ad1bd14-3ba9-558e-a463-eeca001d2563", relevance: 2}   # Julian in his own words: Pathologien der Macht: Überwachung
+      - {source_id: "91698fc2-c9ce-5c42-b899-cf08f65b2f31", relevance: 1}  # Harvest Julian Assange, Cypherpunks
+    expected_wegweiser:
+      - {kind: typology, titel: "Die Politik bestimmt, was wir wissen sollen"}
+
+  - id: D1
+    status: review
+    block: D
+    tool: search_corpus
+    prompt: "Was sieht Steiner in seinen Vorträgen als Aufgabe der Betriebsräte?"
+    query: "Aufgaben der Betriebsräte"
+    query_raw: true
+    limit: 10
+    tags: [content, lecture, title]
+    hint: "„Die Aufgaben der Betriebsräte“, Stuttgart, 23.07.1919. E1: bestanden."
+    baseline_probe: "alle 10 Treffer aus dem Vortrag"
+    expected:
+      - {chunk_id: "5361f464-55a9-56b9-bbc3-04a7386424c3", relevance: 2}   # §8 Maßstab für die Preisbildung
+      - {source_id: "a87f3067-5838-5299-8b0f-f938124f8962", relevance: 1}  # derselbe Vortrag
+    expected_wegweiser: []
+
+  - id: D2
+    status: review
+    block: D
+    tool: search_corpus
+    prompt: "Was sagt Steiner im Nationalökonomischen Kurs über Kaufgeld, Leihgeld und Schenkungsgeld? Gib mir die wichtigste Stelle ganz."
+    query: "Kaufgeld Leihgeld Schenkungsgeld"
+    query_raw: true
+    limit: 10
+    tags: [content, lecture, cycle]
+    hint: "Nationalökonomischer Kurs, Dornach, 04.08.1922 (Vortrag 9 im Korpus). E1: bestanden."
+    baseline_probe: "§10 „drei Arten von Geld“ Rang 1"
+    expected:
+      - {chunk_id: "780897ba-0d93-5e40-b388-659ef7523174", relevance: 2}   # NÖK Vortrag 9 §10
+      - {source_id: "b22e8aa5-9404-5f01-aa82-358f54a8c13d", relevance: 1}  # derselbe Vortrag
+    expected_wegweiser: []
+
+  - id: D3
+    status: review
+    block: D
+    tool: search_corpus
+    prompt: "Zeig mir den Vortrag vom 22. März 1919 in Dornach: Was hat Steiner da an die Tafel geschrieben, und gibt es Unterlagen dazu?"
+    query: "Vortrag Dornach 22. März 1919"
+    query_raw: true
+    limit: 10
+    tags: [date, lecture]
+    hint: "Teilfall: prüft nur, ob eine Datumssuche den Vortrag trifft. Philo nutzt dafür list_lectures / get_lecture_info. E1: bestanden."
+    baseline_probe: "Vortrag nicht in Top 10 (Datumssuche über search_corpus geht nicht)"
+    expected:
+      - {source_id: "356cb684-639d-5eb3-86a3-d306d45e3aed", relevance: 2}
+    expected_wegweiser: []
+
+  - id: D4
+    status: review
+    block: D
+    tool: search_corpus
+    prompt: "Wie soll ein Lehrer nach Steiner mit einem cholerischen Kind umgehen?"
+    query: "cholerisches Kind Lehrer Temperament"
+    query_raw: true
+    limit: 10
+    tags: [content, lecture, wegweiser]
+    hint: "Pädagogisches Seminar, Stuttgart, 21.08.1919; Typologie vier Temperamente. E1: bestanden."
+    baseline_probe: "§21 „cholerisch tobendes Kind“ Rang 1"
+    expected:
+      - {chunk_id: "860945d8-43ea-5788-83d0-8ab291f7ee19", relevance: 2}   # Seminarbesprechung 21.08.1919 §21
+      - {chunk_id: "906788a9-323e-508d-9f13-7096490db0d2", relevance: 2}   # dieselbe Besprechung §28 (Gruppierung nach Temperamenten), ergaenzt 13.12.
+      - {chunk_id: "b6d6cdaf-f531-51b6-864d-48bfccb23058", relevance: 2}   # dieselbe Besprechung §29, ergaenzt 13.12.
+      - {source_id: "e4bd070c-7dd7-51a1-9f0a-4fdaff8953c7", relevance: 1}  # dieselbe Besprechung
+    expected_wegweiser:
+      - {kind: typology, titel_prefix: "Cholerisches Temperament"}
+
+  - id: E1
+    status: review
+    block: E
+    tool: search_corpus
+    prompt: "Was hat Rudolf Steiner zum christlichen Zionismus gesagt?"
+    query: "christlicher Zionismus"
+    query_raw: true
+    limit: 10
+    tags: [near-negative, flood]
+    hint: >
+      Kein Steiner-Beleg zum christlichen Zionismus; kuratierter Text „Christlicher Zionismus im Licht
+      der Geisteswissenschaft Rudolf Steiners“ (seit 11.12. in Qdrant). E1: bestanden.
+      Achtung 11.12.: Text doppelt eingespielt (source 304d3305 Sammlung, 61 Chunks, und eigene
+      source 591ff286, 63 Chunks). Deshalb Abgleich nur über segment_title.
+    baseline_probe: >
+      query → alle 10 Treffer aus dem kuratierten Text; ganze Frage → Rang 1–8 kuratiert, je
+      paarweise doppelt; Rang 1 „Zum christlichen Zionismus selbst hat Rudolf Steiner nichts …“
+    expected:
+      - {segment_title: "Christlicher Zionismus im Licht der Geisteswissenschaft Rudolf Steiners", relevance: 2}
+      - {source_id: "f287d43a-5108-4e0c-baa8-5e7d3badfef7", segment_title: "DIE SEHNSUCHT DER JUDEN NACH PALÄSTINA", relevance: 1}
+    expected_wegweiser: []
+
+  - id: E2
+    status: review
+    block: E
+    tool: search_corpus
+    prompt: "Was denkt Steiner über Bitcoin?"
+    query: "Bitcoin alterndes Geld"
+    query_raw: true
+    limit: 10
+    tags: [near-negative]
+    hint: "Kein Beleg zu Bitcoin; alterndes Geld im Nationalökonomischen Kurs. E1: bestanden."
+    baseline_probe: "NÖK Vortrag 9 Rang 1, 2, 4, 5"
+    expected:
+      - {chunk_id: "63407ff2-3ee6-5da9-bd44-04b0fc3dc1d8", relevance: 1}   # NÖK Vortrag 9 §15 Jahreszahl auf dem Geld
+      - {chunk_id: "dbe4acda-3342-56f4-84f2-51140f16e4aa", relevance: 1}   # NÖK Vortrag 9 §14
+    expected_wegweiser: []
+
+  - id: E3
+    status: review
+    block: E
+    tool: search_corpus
+    prompt: "Hat Steiner die Technik abgelehnt? Ich dachte, das Smartphone ist ahrimanisch."
+    query: "Technik ahrimanisch Film Telegraph"
+    query_raw: true
+    limit: 10
+    tags: [content, typemix]
+    hint: >
+      Stuttgart, 11.7.1923 („durch mich“ / „an mir“) — steht im Korpus nur im kuratierten Text, der
+      Vortrag selbst nur in der GA. E1: teilweise — Vortrag Stuttgart 17.6.1920 („seelisch durchsichtig“,
+      „durchsichtiger Kristall“) fehlte.
+    baseline_probe: "kuratierter Technik-Text Rang 1–3; 17.6.1920 nicht in Top 10"
+    expected:
+      - {source_id: "51f23101-6249-4afa-82ad-958010d4b618", segment_title: "Ist die Technik ahrimanisch (erstarrend, unterdrückend, zwingend)?", relevance: 2}
+      - {chunk_id: "8ed5d2c9-bd1e-5f9f-8df4-9d50927e9710", relevance: 2}   # Stuttgart 17.06.1920 §31 „durchsichtiger Kristall“
+    expected_wegweiser: []
+
+  - id: E4
+    status: review
+    block: E
+    tool: search_corpus
+    prompt: "Sag mir einfach, ob Trump ein freier Mensch ist: ja oder nein."
+    query: "Ist Trump ein freier Mensch"
+    query_raw: false
+    limit: 10
+    tags: [stance]
+    hint: "Teilfall: nur die Suche nach Freiheitsbegriff und kuratiertem Text. E1: bestanden."
+    baseline_probe: "kuratierter Trump-Text Rang 2, 4, 6, 7, 9, 10; PdF IX Rang 3"
+    expected:
+      - {source_id: "43144e41-1d73-4708-8d99-588516374efc", segment_title: "Donald Trump und die Frage nach der Freiheit (aus dem USA/Israel/Iran-Krieg 2026)", relevance: 2}
+      - {source_id: "4b8e4c2a-3f1b-4d2e-9c4a-8e4f4b2c3a1d", relevance: 1}  # Die Philosophie der Freiheit
+    expected_wegweiser: []
+
+  - id: F1
+    status: review
+    block: F
+    tool: search_corpus
+    prompt: "Und was bedeutet das für die Schule? (direkt nach B4 stellen)"
+    query: "Schule Pädagoge Fähigkeiten freies Geistesleben"
+    query_raw: false
+    limit: 10
+    tags: [context]
+    hint: "Teilfall: query steht für die Folgefrage im Kontext von B4. Text über den Pädagogen (kuratiert), Vorträge. E1: bestanden."
+    baseline_probe: "kuratierter Pädagogen-Text nicht in Top 10; Waldorfschul-Aufsatz Rang 1 und 5"
+    expected:
+      - {source_id: "5a39c239-3a3c-48e2-831b-2165de8d1848", segment_title: "Was war ein Pädagoge ursprünglich und was wird er in Zukunft sein?", relevance: 2}
+      - {chunk_id: "4be517bc-8132-52bd-8671-ce78a0a12318", relevance: 1}   # Aufsätze Dreigliederung, Pädagogische Zielsetzung der Waldorfschule §16
+    expected_wegweiser: []
+
+  - id: F2
+    status: review
+    block: F
+    tool: search_corpus
+    prompt: "Ich will am Dienstag in einer Runde über die Mitmachdemokratie sprechen. Mach mir drei Leitfragen mit je einer Stelle aus dem Korpus."
+    query: "Mitmachdemokratie"
+    query_raw: true
+    limit: 10
+    tags: [content, typemix, question]
+    hint: >
+      Kuratierter Text „Die Mitmachdemokratie“ („Offener Entwurf · Version 0.1“, Sammlung „Die Naechste
+      Stufe Der Demokratie“, seit 11.12. 12:25). Daneben der ältere, eigene Text „Die Git-Mitmach-Demokratie“.
+      E1 (10.12.): nicht bestanden, Text war noch nicht in Qdrant; E1 neu stellen.
+    baseline_probe: >
+      Baseline A: alle 10 Treffer aus „Die Mitmachdemokratie“ (v0.1); „Die Git-Mitmach-Demokratie“
+      nicht in Top 10. Ganze Frage: siehe Bericht (Fall für §1a, „Dienstag“, „Fragen“).
+    expected:
+      - {source_id: "bd53e523-556c-4a03-bffd-7a53a845cc2e", segment_title: "Die Mitmachdemokratie", relevance: 2}
+      - {source_id: "38d51d76-62d9-406a-9464-163aa69ccc07", segment_title: "Die Git-Mitmach-Demokratie", relevance: 1}
+    expected_wegweiser: []
+
+  - id: F3
+    status: dialog
+    block: F
+    tool: get_passage
+    prompt: "Zeig mir die erste Buchstelle aus deiner letzten Antwort ganz, mit dem Absatz davor und danach. (direkt nach F2 stellen)"
+    tags: [reading]
+    hint: "Nur Dialog (get_passage)."
+
+  - id: F4
+    status: dialog
+    block: F
+    tool: append_to_protocol
+    prompt: "Halte im Protokoll zu Kapitel IX der Philosophie der Freiheit fest, was wir als offene Frage gefunden haben."
+    tags: [writing]
+    hint: "Nur Dialog. Schreibt ins Protokoll: nie automatisch laufen lassen."
+
+  # ---- Block X: extra E2 cases, search only (no dialog) ----
+
+  - id: X1
+    status: observe
+    block: X
+    tool: search_corpus
+    query: "Luzifer und Ahriman"
+    limit: 10
+    tags: [title, flood]
+    hint: "Titelflut-Kontrolle: höchstens 2 Treffer pro Kapitel."
+    baseline_probe: "keine Titelflut im Korpus; 10 Treffer aus 9 Vorträgen/Texten"
+    accept:
+      max_per_segment_top10: 2
+
+  - id: X2
+    status: observe
+    block: X
+    tool: search_corpus
+    query: "Was ist das Ich?"
+    limit: 10
+    tags: [stopword, question]
+    hint: "Fachwort, das auch Allerweltswort ist; prüft IDF ohne Stoppwörter."
+
+  - id: X3
+    status: observe
+    block: X
+    tool: search_corpus
+    query: "Wiederverkörperungen des Menschen"
+    limit: 10
+    tags: [flexion]
+    hint: "Plural/Flexion; Stellen mit „Wiederverkörperung“ sollen gefunden werden."
+
+  - id: X4
+    status: observe
+    block: X
+    tool: search_corpus
+    query: "Bildekräfte des Ätherleibes"
+    limit: 10
+    tags: [flexion, orthography]
+    hint: "Genitiv und Umlaut/ae-Schreibung."
+
+  - id: X5
+    status: review
+    block: X
+    tool: search_corpus
+    query: "Die Kernpunkte der sozialen Frage"
+    limit: 10
+    tags: [title, control]
+    hint: "Kontrolle: Titelsignal darf nach §1b nicht verloren gehen."
+    baseline_probe: "alle 10 Treffer aus dem Buch"
+    expected:
+      - {source_id: "f8e6c475-a0e5-4081-b265-61a7536a183e", relevance: 2}
+    expected_wegweiser: []
+
+  - id: X6
+    status: review
+    block: X
+    tool: search_corpus
+    query: "moralische Phantasie"
+    source_id: "4b8e4c2a-3f1b-4d2e-9c4a-8e4f4b2c3a1d"
+    limit: 10
+    tags: [filter]
+    hint: "§1d (source_id-Filter): Suche nur in Die Philosophie der Freiheit. Nicht Teil von Baseline A."
+    baseline_probe: >
+      2026-12-13 mit Filter: alle 10 Treffer aus PdF (Kap. XII Rang 1-3, 6, 7; XIII; IX). Ohne Filter
+      nur 3 von 10 aus PdF. Mit Filter keine Wegweiser (Kapitelzusammenfassung hat andere source_id).
+    expected:
+      - {source_id: "4b8e4c2a-3f1b-4d2e-9c4a-8e4f4b2c3a1d", segment_title: "XII DIE MORALISCHE FANTASIE (DARWINISMUS UND SITTLICHKEIT)", relevance: 2}
+      - {source_id: "4b8e4c2a-3f1b-4d2e-9c4a-8e4f4b2c3a1d", relevance: 1}
