@@ -178,16 +178,69 @@ def clear_lecture_link_caches() -> None:
     _load_assets_by_lecture_id.cache_clear()
 
 
+def manuscript_links_from_keys(keys: list[str] | None) -> list[dict[str, Any]]:
+    """Public manuscript links from catalog key strings."""
+    links: list[dict[str, Any]] = []
+    for i, key in enumerate(keys or [], start=1):
+        key_s = str(key or "").strip()
+        if not key_s:
+            continue
+        links.append(
+            {
+                "kind": "manuscript",
+                "label": f"Manuskript #{i}",
+                "url": _object_url("originals", key_s),
+                "thumb_url": manuscript_thumb_url(key_s),
+            }
+        )
+    return links
+
+
+def drawing_links_from_keys(keys: list[str] | None) -> list[dict[str, Any]]:
+    """Public Tafelzeichnung links from catalog key strings."""
+    links: list[dict[str, Any]] = []
+    for i, key in enumerate(keys or [], start=1):
+        key_s = str(key or "").strip()
+        if not key_s:
+            continue
+        links.append(
+            {
+                "kind": "drawing",
+                "label": f"Tafelzeichnung #{i}",
+                "url": _object_url("drawings", key_s),
+                "thumb_url": drawing_thumb_url(key_s),
+            }
+        )
+    return links
+
+
+def build_original_links(
+    *,
+    manuscripts: list[str] | None = None,
+    drawings: list[str] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Manuscript and drawing links only (no shop / anthroposophy.ai)."""
+    return {
+        "manuscripts": manuscript_links_from_keys(manuscripts),
+        "drawings": drawing_links_from_keys(drawings),
+    }
+
+
 def build_lecture_links(
     *,
     lecture_id: str | None,
     ga: str | None,
     datum: str | None = None,
+    include_assets: bool = True,
 ) -> list[dict[str, Any]]:
     """Ordered footer links for a lecture. Empty when nothing is available.
 
     Each item has ``kind`` (``shop`` | ``anthroposophy`` | ``manuscript`` |
     ``drawing``), ``label``, ``url``, and optional ``crumbs`` / ``thumb_url``.
+
+    ``include_assets`` loads manuscript/drawing keys from the local catalog YAML
+    (reader footer). MCP tools that must not auto-offer originals pass False and
+    use ``get_lecture_originals`` / ``build_original_links`` instead.
     """
     links: list[dict[str, Any]] = []
     ga_values = split_ga_values(ga)
@@ -234,25 +287,10 @@ def build_lecture_links(
                 }
             )
 
-    assets = _load_assets_by_lecture_id().get((lecture_id or "").strip()) or {}
-    for i, key in enumerate(assets.get("manuscripts") or [], start=1):
-        links.append(
-            {
-                "kind": "manuscript",
-                "label": f"Manuskript #{i}",
-                "url": _object_url("originals", key),
-                "thumb_url": manuscript_thumb_url(key),
-            }
-        )
-    for i, key in enumerate(assets.get("drawings") or [], start=1):
-        links.append(
-            {
-                "kind": "drawing",
-                "label": f"Tafelzeichnung #{i}",
-                "url": _object_url("drawings", key),
-                "thumb_url": drawing_thumb_url(key),
-            }
-        )
+    if include_assets:
+        assets = _load_assets_by_lecture_id().get((lecture_id or "").strip()) or {}
+        links.extend(manuscript_links_from_keys(assets.get("manuscripts")))
+        links.extend(drawing_links_from_keys(assets.get("drawings")))
 
     return links
 
@@ -270,6 +308,7 @@ def drawing_links(
             lecture_id=lecture_id,
             ga=ga,
             datum=datum,
+            include_assets=True,
         )
         if link.get("kind") == "drawing"
     ]

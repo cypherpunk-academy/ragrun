@@ -352,38 +352,30 @@ def test_expand_and_rank_injects_members_for_group(monkeypatch):
     assert out[0].get("references")
 
 
-def test_attach_drawing_links_only_on_lecture_hits(monkeypatch):
+def test_attach_lecture_links_excludes_manuscripts_and_drawings(monkeypatch):
     from app.mcp_server import tools as tools_mod
 
-    def fake(source_ids):
-        assert "lec-1" in source_ids
-        return {
-            "lec-1": [
-                {
-                    "kind": "drawing",
-                    "label": "Tafelzeichnung #1",
-                    "url": "https://steiner.ragxxx.com/drawings/a.jpg",
-                    "thumb_url": "https://steiner.ragxxx.com/drawings/thumbs/a.jpg",
-                }
-            ]
-        }
+    def fake_meta(source_id):
+        if source_id == "lec-1":
+            return {"lecture_id": "19220802", "ga": "347", "datum": "02.08.1922"}
+        return None
 
-    monkeypatch.setattr(tools_mod, "_drawing_links_by_source", fake)
-    items = [
-        {
-            "source_id": "lec-1",
-            "citation": {"segment_kind": "vortrag", "zitierform": "X."},
-        },
-        {
-            "source_id": "lec-2",
-            "citation": {"segment_kind": "vortrag", "zitierform": "Z."},
-        },
-        {
-            "source_id": "book-1",
-            "citation": {"segment_kind": "kapitel", "zitierform": "Y."},
-        },
-    ]
-    asyncio.run(tools_mod._attach_drawing_links(items))
-    assert items[0]["links"][0]["thumb_url"].endswith("/drawings/thumbs/a.jpg")
-    assert "links" not in items[1]
-    assert "links" not in items[2]
+    seen: dict[str, object] = {}
+
+    def fake_links(**kwargs):
+        seen["include_assets"] = kwargs.get("include_assets")
+        return [
+            {
+                "kind": "shop",
+                "label": "Rudolf Steiner Gesamtausgabe, GA 347: Shop",
+                "url": "https://example.com/shop/",
+                "ga": "347",
+            }
+        ]
+
+    monkeypatch.setattr(tools_mod, "_lecture_meta_for_source", fake_meta)
+    monkeypatch.setattr(tools_mod, "build_lecture_links", fake_links)
+    payload = {"source_id": "lec-1", "paragraphs": []}
+    out = tools_mod._attach_lecture_links(payload)
+    assert seen["include_assets"] is False
+    assert [link["kind"] for link in out["links"]] == ["shop"]

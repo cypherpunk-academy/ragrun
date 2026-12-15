@@ -18,8 +18,6 @@ Diese Hinweise gelten, wenn der Nutzer eine Übergabe aus Philo öffnet
   Ist der Titel nur eine Nummer (`Vortrag 1`, `Erster Vortrag`, `VORTRAG EINS`),
   lautet `zitierform` `Reihe, Vortrag n, Stuttgart, 17. Juni 1920, Abs. 4`.
   Keinen Link erfinden.
-- Ist der Treffer ein Vortrag und hat `links` mit `kind` = `drawing`, steht unter
-  dem Listeneintrag jede Tafelzeichnung als `[![label](thumb_url)](url)`.
 - Ohne `citation` und ohne `zitierform`: voller deutscher Titel (`band` / `segment_title`), ohne GA-Nummer.
 - `search_ga`, `search_ga_summaries` und `get_ga_chunk` haben keine `return_url`.
   Jeder Treffer hat `zitierform`. In der Liste steht nach der Nummer genau dieses
@@ -35,11 +33,14 @@ Diese Hinweise gelten, wenn der Nutzer eine Übergabe aus Philo öffnet
 
 ## Vorträge
 
+- `find_lectures` nach Datum, Ort oder Titel — auch wenn der Vortragstext nicht im
+  Korpus liegt.
 - `list_lectures` mit der internen GA-Nummer (`ga`) listet die Vorträge eines Bandes.
 - `get_lecture_info` liefert Ort, Datum, Zyklus und ob Chunks vorliegen.
-- `get_passage` und `get_lecture_info` können `links` enthalten (Shop, anthroposophy.ai,
-  Manuskripte, Tafelzeichnungen). Am Ende einer Vortragsnachschrift die vorhandenen
-  Links als Markdown auflisten: `[label](url)`.
+- `get_passage` und `get_lecture_info` können `links` enthalten (Shop, anthroposophy.ai).
+- `get_lecture_originals` nur, wenn der Nutzer nach Tafelzeichnung, Zeichnung,
+  Manuskript, Scan oder Original fragt. Sonst diese Links nicht nennen und nicht an
+  eine Nachschrift hängen. Bei Treffern: Markdown `[label](url)`.
 
 ## GA
 
