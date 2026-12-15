@@ -30,7 +30,7 @@ from app.services.app_search_service import (
     app_search_catalog_quotes,
 )
 from app.services.corpus_search_policy import is_augment_hit, is_original_hit
-from app.services.lecture_links import build_lecture_links, drawing_links
+from app.services.lecture_links import build_lecture_links, build_original_links
 
 logger = logging.getLogger(__name__)
 
@@ -258,9 +258,6 @@ async def _enrich_corpus_hits(
         if str(item.get("chunk_type") or "") == "curated_text":
             item.pop("paragraph_id", None)
             item["citation"] = _curated_text_citation(item)
-
-    await _attach_drawing_links(items)
-
 
 def _get_user_id() -> str | None:
     """Extract user_id from the MCP access token (set by auth middleware)."""
@@ -1408,46 +1405,8 @@ def _lecture_meta_for_source(source_id: str) -> dict[str, str] | None:
     return _lecture_meta_for_sources([sid]).get(sid)
 
 
-def _drawing_links_by_source(source_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
-    """Map lecture source ids to Tafelzeichnung links. Other link kinds stay off hits."""
-    metas = _lecture_meta_for_sources(source_ids)
-    out: dict[str, list[dict[str, Any]]] = {}
-    for sid, meta in metas.items():
-        drawings = drawing_links(
-            lecture_id=meta["lecture_id"] or None,
-            ga=meta["ga"] or None,
-            datum=meta["datum"] or None,
-        )
-        if drawings:
-            out[sid] = drawings
-    return out
-
-
-async def _attach_drawing_links(items: list[dict[str, Any]]) -> None:
-    """On lecture search hits, attach only Tafelzeichnung links (with thumb_url)."""
-    sids: list[str] = []
-    for item in items:
-        citation = item.get("citation")
-        if not isinstance(citation, dict) or citation.get("segment_kind") != "vortrag":
-            continue
-        sid = _bare_source_id(str(item.get("source_id") or ""))
-        if sid:
-            sids.append(sid)
-    if not sids:
-        return
-    by_source = await asyncio.to_thread(_drawing_links_by_source, sids)
-    for item in items:
-        citation = item.get("citation")
-        if not isinstance(citation, dict) or citation.get("segment_kind") != "vortrag":
-            continue
-        sid = _bare_source_id(str(item.get("source_id") or ""))
-        drawings = by_source.get(sid)
-        if drawings:
-            item["links"] = drawings
-
-
 def _attach_lecture_links(payload: dict[str, Any]) -> dict[str, Any]:
-    """Add ``links`` for lectures (shop, anthroposophy.ai, manuscripts, drawings)."""
+    """Add shop / anthroposophy.ai links for lectures (no manuscripts or drawings)."""
     sid = ""
     if payload.get("source_id"):
         sid = str(payload["source_id"])
@@ -1460,6 +1419,7 @@ def _attach_lecture_links(payload: dict[str, Any]) -> dict[str, Any]:
         lecture_id=meta["lecture_id"] or None,
         ga=meta["ga"] or None,
         datum=meta["datum"] or None,
+        include_assets=False,
     )
     if links:
         payload["links"] = links
@@ -1479,7 +1439,8 @@ async def get_passage(
 
     Address by ``paragraph_id`` (with optional ``before``/``after``) or by
     ``source_id``, ``segment_index``, and ``from_paragraph`` (optional ``to_paragraph``).
-    Lecture responses may include ``links`` (shop, anthroposophy.ai, manuscripts).
+    Lecture responses may include ``links`` (shop, anthroposophy.ai).
+    Manuscripts and drawings: ``get_lecture_originals``.
     """
     from app.services.passage_read_service import read_passages
 
@@ -1542,7 +1503,7 @@ def _lecture_location(ort: str | None, datum: str | None) -> str:
     return ", ".join(p for p in ((ort or "").strip(), (datum or "").strip()) if p)
 
 
-def _lecture_payload(row: dict[str, Any]) -> dict[str, Any]:
+def _lecture_payload(row: dict[str, Any], *, include_ga: bool = False) -> dict[str, Any]:
     lecture_id = str(row.get("lecture_id") or "")
     display = lecture_display_title(
         row.get("stored_title"),
@@ -1557,7 +1518,7 @@ def _lecture_payload(row: dict[str, Any]) -> dict[str, Any]:
     datum = str(row.get("datum") or "").strip()
     location = _lecture_location(ort, datum)
     zyklus = row.get("zyklus")
-    return {
+    payload: dict[str, Any] = {
         "lecture_id": lecture_id,
         "source_id": str(row["source_id"]) if row.get("source_id") else None,
         "vortragstitel": (row.get("vortragstitel") or None),
@@ -1576,6 +1537,10 @@ def _lecture_payload(row: dict[str, Any]) -> dict[str, Any]:
         )
         or format_zitierform(display, location, None),
     }
+    if include_ga:
+        ga = str(row.get("ga") or "").strip()
+        payload["ga"] = ga or None
+    return payload
 
 
 _LECTURE_SELECT = """
@@ -1620,15 +1585,99 @@ async def list_volumes() -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# get_lecture_info / list_lectures
+# get_lecture_info / list_lectures / find_lectures / get_lecture_originals
 # ---------------------------------------------------------------------------
+
+_MONTH_NAME_TO_NUM = {
+    "januar": 1,
+    "februar": 2,
+    "maerz": 3,
+    "märz": 3,
+    "april": 4,
+    "mai": 5,
+    "juni": 6,
+    "juli": 7,
+    "august": 8,
+    "september": 9,
+    "oktober": 10,
+    "november": 11,
+    "dezember": 12,
+}
+_DATUM_DOT_RE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$")
+_DATUM_ISO_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_DATUM_NAMED_RE = re.compile(
+    r"^(\d{1,2})\.?\s+([A-Za-zÄÖÜäöüß]+)\s+(\d{4})$",
+    re.UNICODE,
+)
+_LECTURE_ID_DATE_RE = re.compile(r"^(\d{4})(\d{2})(\d{2})([a-z]?)$", re.I)
+_FIND_LECTURES_MAX = 20
+
+
+def _parse_lecture_datum(raw: str) -> tuple[str | None, str | None]:
+    """Parse user/catalog date input to (ISO date, optional lecture id prefix).
+
+    Accepts ``10.01.1920``, ``1920-01-10``, ``10. Januar 1920``, ``19200110``,
+    ``19200110b``. Returns ``(None, None)`` when unparseable.
+    """
+    s = " ".join((raw or "").strip().split())
+    if not s:
+        return None, None
+
+    m_id = _LECTURE_ID_DATE_RE.match(s)
+    if m_id:
+        y, mo, d, letter = m_id.group(1), m_id.group(2), m_id.group(3), m_id.group(4)
+        iso = f"{y}-{mo}-{d}"
+        return iso, f"{y}{mo}{d}{letter.lower()}"
+
+    m_dot = _DATUM_DOT_RE.match(s)
+    if m_dot:
+        day, month, year = int(m_dot.group(1)), int(m_dot.group(2)), int(m_dot.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}", None
+        return None, None
+
+    m_iso = _DATUM_ISO_RE.match(s)
+    if m_iso:
+        year, month, day = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}", None
+        return None, None
+
+    m_named = _DATUM_NAMED_RE.match(s)
+    if m_named:
+        day = int(m_named.group(1))
+        month_raw = m_named.group(2).lower()
+        month = _MONTH_NAME_TO_NUM.get(month_raw) or _MONTH_NAME_TO_NUM.get(
+            month_raw.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
+        )
+        year = int(m_named.group(3))
+        if month and 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}", None
+        return None, None
+
+    return None, None
+
+
+def _json_key_list(raw: Any) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for item in raw:
+        if isinstance(item, str) and item.strip():
+            out.append(item.strip())
+        elif isinstance(item, dict) and item.get("key"):
+            key = str(item["key"]).strip()
+            if key:
+                out.append(key)
+    return out
 
 
 async def get_lecture_info(source_id: str) -> dict[str, Any]:
     """Look up a lecture by catalog UUID or lecture id (YYYYMMDD[a-z]).
 
     Returns location, date, cycle, whether chunks exist, and a title without GA.
-    Use list_lectures to list every lecture in the same GA volume.
+    Links are shop / anthroposophy.ai only. Use get_lecture_originals for
+    manuscripts and drawings. Use list_lectures for every lecture in the same GA.
 
     Args:
         source_id: Lecture UUID (rag_sources / catalog) or catalog id.
@@ -1654,12 +1703,12 @@ async def get_lecture_info(source_id: str) -> dict[str, Any]:
     if row is None:
         return {"error": "lecture not found", "code": "lecture_not_found"}
 
-    payload = _lecture_payload(row)
-    payload["ga"] = (str(row["ga"]).strip() if row.get("ga") else None)
+    payload = _lecture_payload(row, include_ga=True)
     links = build_lecture_links(
         lecture_id=payload.get("lecture_id"),
         ga=payload.get("ga"),
         datum=payload.get("datum"),
+        include_assets=False,
     )
     if links:
         payload["links"] = links
@@ -1701,6 +1750,163 @@ async def list_lectures(ga: str) -> dict[str, Any]:
         "ga": ga_key,
         "lecture_count": len(lectures),
         "lectures": lectures,
+    }
+
+
+async def find_lectures(
+    datum: str | None = None,
+    ort: str | None = None,
+    titel: str | None = None,
+    query: str | None = None,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Find catalog lectures by date, place, and/or title (no asset links).
+
+    Use when the user names a date, place, or lecture title and you do not yet
+    have a lecture UUID or GA number. Works for lectures without chunks.
+    Manuscripts and drawings: get_lecture_originals after you have source_id.
+
+    Args:
+        datum: Calendar date or catalog id (``10.01.1920``, ``1920-01-10``,
+            ``10. Januar 1920``, ``19200110``, ``19200110b``).
+        ort: Place substring (e.g. ``Dornach``).
+        titel: Title/occasion substring.
+        query: Free text over title, occasion, and place when the other fields
+            are empty.
+        limit: Max results (1–20, default 10).
+    """
+    datum_s = (datum or "").strip()
+    ort_s = (ort or "").strip()
+    titel_s = (titel or "").strip()
+    query_s = (query or "").strip()
+    if not (datum_s or ort_s or titel_s or query_s):
+        return {
+            "error": "at least one of datum, ort, titel, query is required",
+            "code": "empty_find_lectures",
+        }
+
+    try:
+        lim = int(limit)
+    except (TypeError, ValueError):
+        lim = 10
+    lim = max(1, min(lim, _FIND_LECTURES_MAX))
+
+    iso_date: str | None = None
+    lecture_id_prefix: str | None = None
+    if datum_s:
+        iso_date, lecture_id_prefix = _parse_lecture_datum(datum_s)
+        if iso_date is None:
+            return {
+                "error": f"unparseable datum: {datum_s}",
+                "code": "invalid_datum",
+            }
+
+    clauses: list[str] = []
+    params: dict[str, Any] = {"lim": lim}
+
+    if lecture_id_prefix and len(lecture_id_prefix) > 8:
+        # Exact catalog id with letter suffix
+        clauses.append("l.id = :lecture_id")
+        params["lecture_id"] = lecture_id_prefix
+    elif iso_date is not None:
+        clauses.append("l.lecture_date = CAST(:lecture_date AS date)")
+        params["lecture_date"] = iso_date
+
+    if ort_s:
+        clauses.append("l.ort ILIKE :ort")
+        params["ort"] = f"%{ort_s}%"
+
+    if titel_s:
+        clauses.append(
+            "(COALESCE(l.vortragstitel, '') ILIKE :titel "
+            "OR COALESCE(l.anlass, '') ILIKE :titel)"
+        )
+        params["titel"] = f"%{titel_s}%"
+
+    if query_s and not (ort_s or titel_s):
+        clauses.append(
+            "(COALESCE(l.vortragstitel, '') ILIKE :q "
+            "OR COALESCE(l.anlass, '') ILIKE :q "
+            "OR COALESCE(l.ort, '') ILIKE :q)"
+        )
+        params["q"] = f"%{query_s}%"
+    elif query_s and not titel_s:
+        clauses.append(
+            "(COALESCE(l.vortragstitel, '') ILIKE :q "
+            "OR COALESCE(l.anlass, '') ILIKE :q)"
+        )
+        params["q"] = f"%{query_s}%"
+
+    where_sql = " AND ".join(clauses) if clauses else "TRUE"
+
+    def _query() -> list[dict[str, Any]]:
+        with get_engine().connect() as conn:
+            rows = conn.execute(
+                text(
+                    _LECTURE_SELECT
+                    + f"""
+                    WHERE {where_sql}
+                    ORDER BY l.lecture_date ASC NULLS LAST, l.id ASC
+                    LIMIT :lim
+                    """
+                ),
+                params,
+            ).mappings().all()
+        return [dict(r) for r in rows]
+
+    rows = await asyncio.to_thread(_query)
+    lectures = [_lecture_payload(r, include_ga=True) for r in rows]
+    return {
+        "lecture_count": len(lectures),
+        "lectures": lectures,
+    }
+
+
+async def get_lecture_originals(source_id: str) -> dict[str, Any]:
+    """Return manuscript and drawing links for a lecture (on demand only).
+
+    Call only when the user asks for Tafelzeichnung, Zeichnung, Manuskript,
+    Scan, or Original. Keys come from rag_lecture_catalog (synced from
+    steineroriginals). Empty lists when none are catalogued.
+
+    Args:
+        source_id: Lecture UUID or catalog id (YYYYMMDD[a-z]).
+    """
+    sid = (source_id or "").strip()
+    if not sid:
+        return {"error": "source_id is required", "code": "empty_source_id"}
+
+    def _query() -> dict[str, Any] | None:
+        with get_engine().connect() as conn:
+            row = conn.execute(
+                text(
+                    """
+                    SELECT
+                        l.id AS lecture_id,
+                        l.uuid::text AS source_id,
+                        l.manuscripts,
+                        l.drawings
+                    FROM rag_lecture_catalog l
+                    WHERE l.uuid::text = :sid OR l.id = :sid
+                    """
+                ),
+                {"sid": sid},
+            ).mappings().first()
+        return dict(row) if row else None
+
+    row = await asyncio.to_thread(_query)
+    if row is None:
+        return {"error": "lecture not found", "code": "lecture_not_found"}
+
+    originals = build_original_links(
+        manuscripts=_json_key_list(row.get("manuscripts")),
+        drawings=_json_key_list(row.get("drawings")),
+    )
+    return {
+        "lecture_id": str(row.get("lecture_id") or ""),
+        "source_id": str(row["source_id"]) if row.get("source_id") else None,
+        "manuscripts": originals["manuscripts"],
+        "drawings": originals["drawings"],
     }
 
 

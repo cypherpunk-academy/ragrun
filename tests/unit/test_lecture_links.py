@@ -121,6 +121,62 @@ def test_build_lecture_links_shop_and_api(tmp_path: Path, monkeypatch):
     ll.clear_lecture_link_caches()
 
 
+def test_build_original_links_from_keys():
+    out = ll.build_original_links(
+        manuscripts=["19220802_scan.pdf"],
+        drawings=["19220802_tafel_01.jpg"],
+    )
+    assert out["manuscripts"][0]["label"] == "Manuskript #1"
+    assert out["manuscripts"][0]["url"].endswith("/originals/19220802_scan.pdf")
+    assert out["drawings"][0]["label"] == "Tafelzeichnung #1"
+    assert out["drawings"][0]["thumb_url"].endswith(
+        "/drawings/thumbs/19220802_tafel_01.jpg"
+    )
+
+
+def test_build_lecture_links_can_skip_assets(tmp_path: Path, monkeypatch):
+    root = tmp_path / "steineroriginals"
+    (root / "reference").mkdir(parents=True)
+    (root / "reference" / "ga-shop.yaml").write_text(
+        yaml.dump(
+            {
+                "volumes": [
+                    {"ga": "347", "url": "https://example.com/shop/ga-347/", "year": 1995}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    (root / "rudolf-steiner-ga-lecture-catalog.yaml").write_text(
+        yaml.dump(
+            {
+                "lectures": [
+                    {
+                        "id": "19220802",
+                        "ga": "347",
+                        "datum": "02.08.1922",
+                        "manuscripts": [{"key": "19220802_scan.pdf"}],
+                        "drawings": [{"key": "19220802_tafel_01.jpg"}],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("STEINERORIGINALS_ROOT", str(root))
+    ll.clear_lecture_link_caches()
+
+    links = ll.build_lecture_links(
+        lecture_id="19220802",
+        ga="347",
+        datum="02.08.1922",
+        include_assets=False,
+    )
+    assert {link["kind"] for link in links} == {"shop", "anthroposophy"}
+
+    ll.clear_lecture_link_caches()
+
+
 def test_build_lecture_links_multi_ga_labels(tmp_path: Path, monkeypatch):
     root = tmp_path / "steineroriginals"
     (root / "reference").mkdir(parents=True)

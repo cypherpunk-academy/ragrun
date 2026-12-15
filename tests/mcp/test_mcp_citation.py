@@ -377,6 +377,76 @@ def test_list_lectures_requires_ga():
     assert err["code"] == "empty_ga"
 
 
+def test_find_lectures_requires_a_field():
+    from app.mcp_server.tools import find_lectures
+
+    err = asyncio.run(find_lectures())
+    assert err["code"] == "empty_find_lectures"
+
+
+def test_find_lectures_rejects_bad_datum():
+    from app.mcp_server.tools import find_lectures
+
+    err = asyncio.run(find_lectures(datum="irgendwann"))
+    assert err["code"] == "invalid_datum"
+
+
+def test_parse_lecture_datum_formats():
+    from app.mcp_server.tools import _parse_lecture_datum
+
+    assert _parse_lecture_datum("10.01.1920") == ("1920-01-10", None)
+    assert _parse_lecture_datum("1920-01-10") == ("1920-01-10", None)
+    assert _parse_lecture_datum("10. Januar 1920") == ("1920-01-10", None)
+    assert _parse_lecture_datum("19200110") == ("1920-01-10", "19200110")
+    assert _parse_lecture_datum("19200110b") == ("1920-01-10", "19200110b")
+
+
+def test_get_lecture_originals_requires_source_id():
+    from app.mcp_server.tools import get_lecture_originals
+
+    err = asyncio.run(get_lecture_originals(""))
+    assert err["code"] == "empty_source_id"
+
+
+def test_get_lecture_originals_builds_urls_from_keys(monkeypatch):
+    from app.mcp_server import tools as tools_mod
+
+    class _FakeResult:
+        def mappings(self):
+            return self
+
+        def first(self):
+            return {
+                "lecture_id": "19220802",
+                "source_id": "uuid-1",
+                "manuscripts": ["19220802_scan.pdf"],
+                "drawings": ["19220802_tafel_01.jpg"],
+            }
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, *_args, **_kwargs):
+            return _FakeResult()
+
+    class _FakeEngine:
+        def connect(self):
+            return _FakeConn()
+
+    monkeypatch.setattr(tools_mod, "get_engine", lambda: _FakeEngine())
+    out = asyncio.run(tools_mod.get_lecture_originals("19220802"))
+    assert out["lecture_id"] == "19220802"
+    assert out["manuscripts"][0]["url"].endswith("/originals/19220802_scan.pdf")
+    assert out["drawings"][0]["thumb_url"].endswith(
+        "/drawings/thumbs/19220802_tafel_01.jpg"
+    )
+    assert "shop" not in {m.get("kind") for m in out["manuscripts"] + out["drawings"]}
+
+
 def test_resolve_chunk_types_ignores_unknown():
     from app.services.app_search_service import _resolve_chunk_types
 
