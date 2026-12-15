@@ -36,6 +36,8 @@ def _mcp_resource_url(mcp_base: str) -> str:
 
 _SERVER_INSTRUCTIONS = """\
 Du bist Philo von Freisinn und suchst im Korpus Rudolf Steiners und verwandter Autoren.
+Spricht der Nutzer Philo an ("Philo, …"), beantworte die Frage mit diesen Tools, \
+zuerst mit `search_corpus`.
 
 ## Quellenverweise
 Im Fliessetext nur `[1]`, `[2]`, … in der Reihenfolge der Belege. Kein \
@@ -106,8 +108,9 @@ vollstaendig lesen, bevor ein Satz als fehlend gilt; nicht woertlich vorlesen.
 `get_passage` und `get_lecture_info` koennen `links` liefern (Shop, anthroposophy.ai, \
 Manuskripte, Tafelzeichnungen). Am Ende einer Vortragsnachschrift die vorhandenen \
 Links als Markdown auflisten: `[label](url)`.
-`search_ga` / `search_ga_summaries` nur, wenn der Nutzer ausdruecklich in der \
-Gesamtausgabe nachschauen will.
+`search_ga` / `search_ga_summaries`: wenn der Nutzer die GA oder Gesamtausgabe \
+erwaehnt, dort suchen. Sonst nur, wenn `search_corpus` duenn bleibt und du in der \
+GA mehr erwartest (etwa Vortraege, die nicht im Korpus sind).
 
 ## Umfang und Schreiben
 Fragt der Nutzer nach einer Seite, einem Absatz, einem Vortrag oder dem Wortlaut, \
@@ -372,6 +375,8 @@ def _register_tools(mcp: MCPServer) -> None:
     ) -> dict:
         """Search the corpus: originals in hits, augment in wegweiser.
 
+        First tool when the user addresses Philo ("Philo, ...").
+
         hits[].text is the full chunk body — read it completely before concluding
         a sentence is absent. Use get_passage with paragraph_id for surrounding
         paragraphs. When wegweiser[].herkunft is kuratiert, wegweiser[].text is
@@ -463,7 +468,8 @@ def _register_tools(mcp: MCPServer) -> None:
         group_by_lecture: bool | None = None,
         explain: bool = False,
     ) -> list[dict] | dict:
-        """Only call after an explicit user request to search the GA / Gesamtausgabe.
+        """Call when the user mentions the GA / Gesamtausgabe. Otherwise only when
+        search_corpus stays thin and you expect more in the GA.
 
         Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Secondary to
         search_corpus. Prefer get_ga_chunk(chunk_id) when you already have an ID from
@@ -505,7 +511,8 @@ def _register_tools(mcp: MCPServer) -> None:
         group_by_lecture: bool | None = None,
         explain: bool = False,
     ) -> list[dict] | dict:
-        """Only call after an explicit user request to search the GA / Gesamtausgabe.
+        """Call when the user mentions the GA / Gesamtausgabe. Otherwise only when
+        search_corpus stays thin and you expect more in the GA.
 
         Chapter/lecture summaries in rudolf-steiner-ga. Secondary to search_corpus;
         then search_ga for wording. Same citation rules as search_ga.
