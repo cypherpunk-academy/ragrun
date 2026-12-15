@@ -44,9 +44,11 @@ Diese Hinweise gelten, wenn der Nutzer eine Übergabe aus Philo öffnet
 
 ## GA
 
+- Korpus zuerst (`search_corpus`): echte `return_url`-Links. GA frei ergänzen, wenn
+  der Korpus nicht reicht — den Nutzer nicht fragen, ob in der GA gesucht werden soll.
 - `get_ga_chunk(chunk_id)`: bekannten GA-Chunk nachladen, wenn die `chunk_id` vorliegt.
-- `search_ga` / `search_ga_summaries`: wenn der Nutzer die GA oder Gesamtausgabe erwähnt,
-  dort suchen. Sonst nur, wenn `search_corpus` dünn bleibt und mehr in der GA zu erwarten ist.
+- `search_ga` / `search_ga_summaries`: frei, wenn der Korpus dünn ist oder der Nutzer
+  die GA / Gesamtausgabe nennt.
 
 ## Stil
 
