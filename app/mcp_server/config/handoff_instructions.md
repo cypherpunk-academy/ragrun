@@ -44,8 +44,8 @@ Diese Hinweise gelten, wenn der Nutzer eine Übergabe aus Philo öffnet
 ## GA
 
 - `get_ga_chunk(chunk_id)`: bekannten GA-Chunk nachladen, wenn die `chunk_id` vorliegt.
-- `search_ga` / `search_ga_summaries`: nur nach ausdrücklichem Nutzerwunsch, in der
-  Gesamtausgabe nachzuschauen.
+- `search_ga` / `search_ga_summaries`: wenn der Nutzer die GA oder Gesamtausgabe erwähnt,
+  dort suchen. Sonst nur, wenn `search_corpus` dünn bleibt und mehr in der GA zu erwarten ist.
 
 ## Stil
 
