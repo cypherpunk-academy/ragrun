@@ -18,7 +18,8 @@
     "ga_search_sparse_weight": 1.0,
     "ga_search_phrase_bonus": 0.6,
     "corpus_title_weight": 1.0,
-    "label": "bm25-native-normalized-k20-pb06"
+    "label": "bm25-native-normalized-k20-pb06",
+    "rescored_at": "2026-12-15T13:50:16"
   },
   "rows": [
     {
@@ -10855,15 +10856,22 @@
         },
         "title_hits_top10": 0,
         "kind": "positive",
-        "ndcg_at_10": 0.27541155237618664,
+        "ndcg_at_10": 0.43000351501442874,
         "recall_at_5_haupt": 0.0,
         "recall_at_10_haupt": 0.0,
-        "recall_at_10_all": 0.5,
+        "recall_at_10_all": 0.5555555555555556,
         "mrr_haupt": 0.0,
-        "expected_in_top10": 1,
+        "expected_in_top10": 5,
         "expected_ranks": {
           "0": null,
-          "1": 1
+          "1": 1,
+          "2": null,
+          "3": 5,
+          "4": null,
+          "5": 8,
+          "6": 6,
+          "7": 2,
+          "8": null
         },
         "recall_at_pool_haupt": 0.0
       }
@@ -11269,15 +11277,22 @@
         },
         "title_hits_top10": 0,
         "kind": "positive",
-        "ndcg_at_10": 0.0,
+        "ndcg_at_10": 0.4665146788860045,
         "recall_at_5_haupt": 0.0,
         "recall_at_10_haupt": 0.0,
-        "recall_at_10_all": 0.0,
+        "recall_at_10_all": 0.5555555555555556,
         "mrr_haupt": 0.0,
-        "expected_in_top10": 0,
+        "expected_in_top10": 5,
         "expected_ranks": {
           "0": null,
-          "1": null
+          "1": null,
+          "2": null,
+          "3": 2,
+          "4": null,
+          "5": 6,
+          "6": 4,
+          "7": 3,
+          "8": 1
         },
         "recall_at_pool_haupt": 0.0
       }
@@ -28348,10 +28363,10 @@
   "summary": {
     "search_corpus/query/all": {
       "cases": 23,
-      "ndcg_at_10": 0.6093428865055893,
+      "ndcg_at_10": 0.6160642761855128,
       "recall_at_5_haupt": 0.5555555555555556,
       "recall_at_10_haupt": 0.6428571428571429,
-      "recall_at_10_all": 0.6971014492753624,
+      "recall_at_10_all": 0.6995169082125604,
       "mrr_haupt": 0.5734126984126984,
       "recall_at_pool_haupt": 0.7380952380952381,
       "recall_wegweiser": 0.8333333333333334
@@ -28388,10 +28403,10 @@
     },
     "search_corpus/query/block:D": {
       "cases": 4,
-      "ndcg_at_10": 0.4343917541646981,
+      "ndcg_at_10": 0.47303974482425865,
       "recall_at_5_haupt": 0.41666666666666663,
       "recall_at_10_haupt": 0.5,
-      "recall_at_10_all": 0.625,
+      "recall_at_10_all": 0.6388888888888888,
       "mrr_haupt": 0.375,
       "recall_at_pool_haupt": 0.5,
       "recall_wegweiser": 1.0
@@ -28428,10 +28443,10 @@
     },
     "search_corpus/query/tag:content": {
       "cases": 11,
-      "ndcg_at_10": 0.5197765203183627,
+      "ndcg_at_10": 0.5338303351036575,
       "recall_at_5_haupt": 0.4696969696969697,
       "recall_at_10_haupt": 0.5454545454545454,
-      "recall_at_10_all": 0.6242424242424242,
+      "recall_at_10_all": 0.6292929292929293,
       "mrr_haupt": 0.5113636363636364,
       "recall_at_pool_haupt": 0.7272727272727273,
       "recall_wegweiser": 0.9166666666666666
@@ -28528,10 +28543,10 @@
     },
     "search_corpus/query/tag:lecture": {
       "cases": 4,
-      "ndcg_at_10": 0.4343917541646981,
+      "ndcg_at_10": 0.47303974482425865,
       "recall_at_5_haupt": 0.41666666666666663,
       "recall_at_10_haupt": 0.5,
-      "recall_at_10_all": 0.625,
+      "recall_at_10_all": 0.6388888888888888,
       "mrr_haupt": 0.375,
       "recall_at_pool_haupt": 0.5,
       "recall_wegweiser": 1.0
@@ -28588,10 +28603,10 @@
     },
     "search_corpus/query/tag:title": {
       "cases": 2,
-      "ndcg_at_10": 0.6377057761880933,
+      "ndcg_at_10": 0.7150017575072144,
       "recall_at_5_haupt": 0.5,
       "recall_at_10_haupt": 0.5,
-      "recall_at_10_all": 0.75,
+      "recall_at_10_all": 0.7777777777777778,
       "mrr_haupt": 0.5,
       "recall_at_pool_haupt": 0.5,
       "recall_wegweiser": null
@@ -28618,10 +28633,10 @@
     },
     "search_corpus/raw/all": {
       "cases": 19,
-      "ndcg_at_10": 0.3880697082221158,
+      "ndcg_at_10": 0.4126231123740107,
       "recall_at_5_haupt": 0.5490196078431373,
       "recall_at_10_haupt": 0.5686274509803921,
-      "recall_at_10_all": 0.506140350877193,
+      "recall_at_10_all": 0.5353801169590643,
       "mrr_haupt": 0.46274509803921565,
       "recall_at_pool_haupt": 0.7058823529411765,
       "recall_wegweiser": 0.5
@@ -28658,10 +28673,10 @@
     },
     "search_corpus/raw/block:D": {
       "cases": 4,
-      "ndcg_at_10": 0.3105814573345407,
+      "ndcg_at_10": 0.42721012705604183,
       "recall_at_5_haupt": 0.3333333333333333,
       "recall_at_10_haupt": 0.41666666666666663,
-      "recall_at_10_all": 0.4375,
+      "recall_at_10_all": 0.5763888888888888,
       "mrr_haupt": 0.375,
       "recall_at_pool_haupt": 0.5,
       "recall_wegweiser": 1.0
@@ -28688,10 +28703,10 @@
     },
     "search_corpus/raw/tag:content": {
       "cases": 11,
-      "ndcg_at_10": 0.3853579517448948,
+      "ndcg_at_10": 0.42776837709816795,
       "recall_at_5_haupt": 0.4848484848484848,
       "recall_at_10_haupt": 0.5151515151515151,
-      "recall_at_10_all": 0.556060606060606,
+      "recall_at_10_all": 0.6065656565656566,
       "mrr_haupt": 0.3893939393939394,
       "recall_at_pool_haupt": 0.7272727272727273,
       "recall_wegweiser": 0.5833333333333334
@@ -28758,10 +28773,10 @@
     },
     "search_corpus/raw/tag:lecture": {
       "cases": 4,
-      "ndcg_at_10": 0.3105814573345407,
+      "ndcg_at_10": 0.42721012705604183,
       "recall_at_5_haupt": 0.3333333333333333,
       "recall_at_10_haupt": 0.41666666666666663,
-      "recall_at_10_all": 0.4375,
+      "recall_at_10_all": 0.5763888888888888,
       "mrr_haupt": 0.375,
       "recall_at_pool_haupt": 0.5,
       "recall_wegweiser": 1.0
@@ -28808,10 +28823,10 @@
     },
     "search_corpus/raw/tag:title": {
       "cases": 1,
-      "ndcg_at_10": 0.0,
+      "ndcg_at_10": 0.4665146788860045,
       "recall_at_5_haupt": 0.0,
       "recall_at_10_haupt": 0.0,
-      "recall_at_10_all": 0.0,
+      "recall_at_10_all": 0.5555555555555556,
       "mrr_haupt": 0.0,
       "recall_at_pool_haupt": 0.0,
       "recall_wegweiser": null
