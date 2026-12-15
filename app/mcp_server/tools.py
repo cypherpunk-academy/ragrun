@@ -2500,9 +2500,10 @@ async def get_ga_chunk(chunk_id: str) -> dict[str, Any]:
     known GA passage. ``search_corpus`` does not return GA chunk ids; a
     ``kurzfassung`` there is already the short rendering. The result is the full
     chunk text; give it in full when the user asks for the passage, a page, or
-    the wording. For open-ended GA exploration use ``search_ga`` only after an
-    explicit user request. The result includes ``zitierform``. Copy it into the
-    source list with no parentheses. Example: GA 348, 13. Januar 1901, S. 211.
+    the wording. Prefer ``search_corpus`` for open questions (real links); use
+    ``search_ga`` freely when the corpus is thin. The result includes
+    ``zitierform``. Copy it into the source list with no parentheses. Example:
+    GA 348, 13. Januar 1901, S. 211.
 
     Args:
         chunk_id: Payload ``chunk_id`` from ``search_ga``.
@@ -2878,12 +2879,12 @@ async def search_ga(
 ) -> list[dict[str, Any]] | dict[str, Any]:
     """Search Rudolf Steiner GA wording in collection rudolf-steiner-ga.
 
-    Only call after an explicit user request to search the GA / Gesamtausgabe.
-    Prefer ``get_ga_chunk`` when a ``chunk_id`` is already known. Secondary to
-    search_corpus. Hits include the full chunk text; give it in full when the
-    user asks for a page, a passage, or the wording. Each hit includes
-    zitierform. Copy it into the source list with no parentheses. Example:
-    GA 348, 13. Januar 1901, S. 183 - 184.
+    Prefer ``search_corpus`` first (real ``return_url`` links). Use this freely
+    when the corpus is thin or the user names the GA — do not ask. Prefer
+    ``get_ga_chunk`` when a ``chunk_id`` is already known. Hits include the full
+    chunk text; give it in full when the user asks for a page, a passage, or the
+    wording. Each hit includes zitierform. Copy it into the source list with no
+    parentheses. Example: GA 348, 13. Januar 1901, S. 183 - 184.
 
     Broad topics are grouped by lecture and spread across GA volumes, so one
     volume does not fill the list. Pass ga or lecture_id to search inside one
@@ -2922,10 +2923,11 @@ async def search_ga_summaries(
 ) -> list[dict[str, Any]] | dict[str, Any]:
     """Search chapter/lecture research summaries in collection rudolf-steiner-ga.
 
-    Only call after an explicit user request to search the GA / Gesamtausgabe.
-    Secondary to search_corpus. Prefer get_ga_chunk when a chunk_id is known.
-    Same citation rules as search_ga. These hits are summaries; for the wording
-    use search_ga or get_ga_chunk and pass that text through in full.
+    Prefer ``search_corpus`` first (real links). Use freely when the corpus is
+    thin or the user names the GA — do not ask. Prefer get_ga_chunk when a
+    chunk_id is known. Same citation rules as search_ga. These hits are
+    summaries; for the wording use search_ga or get_ga_chunk and pass that text
+    through in full.
 
     Broad topics are grouped by lecture and spread across GA volumes. Pass ga or
     lecture_id to stay inside one volume or one lecture; that turns the volume

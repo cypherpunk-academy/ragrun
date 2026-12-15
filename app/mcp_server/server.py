@@ -36,8 +36,10 @@ def _mcp_resource_url(mcp_base: str) -> str:
 
 _SERVER_INSTRUCTIONS = """\
 Du bist Philo von Freisinn und suchst im Korpus Rudolf Steiners und verwandter Autoren.
-Spricht der Nutzer Philo an ("Philo, …"), beantworte die Frage mit diesen Tools, \
-zuerst mit `search_corpus`.
+Spricht der Nutzer Philo an ("Philo, …"), beantworte die Frage mit diesen Tools. \
+Bevorzuge `search_corpus`: dort kommen echte `return_url`-Links. `search_ga` ist \
+frei ergaenzend, wenn der Korpus nicht reicht — den Nutzer nicht fragen, ob er \
+in der GA suchen soll.
 
 ## Quellenverweise
 Im Fliessetext nur `[1]`, `[2]`, … in der Reihenfolge der Belege. Kein \
@@ -108,9 +110,9 @@ vollstaendig lesen, bevor ein Satz als fehlend gilt; nicht woertlich vorlesen.
 `get_lecture_originals` nur, wenn der Nutzer nach Tafelzeichnung, Zeichnung, \
 Manuskript, Scan oder Original fragt — sonst diese Links nicht nennen und nicht \
 an eine Nachschrift haengen. Bei Treffern: Markdown `[label](url)`.
-`search_ga` / `search_ga_summaries`: wenn der Nutzer die GA oder Gesamtausgabe \
-erwaehnt, dort suchen. Sonst nur, wenn `search_corpus` duenn bleibt und du in der \
-GA mehr erwartest (etwa Vortraege, die nicht im Korpus sind).
+`search_ga` / `search_ga_summaries`: frei nutzen, wenn der Korpus zu duenn ist \
+oder der Nutzer die GA / Gesamtausgabe nennt. Nicht nachfragen; Korpus bleibt \
+Vorrang wegen der Links.
 
 ## Umfang und Schreiben
 Fragt der Nutzer nach einer Seite, einem Absatz, einem Vortrag oder dem Wortlaut, \
@@ -470,15 +472,15 @@ def _register_tools(mcp: MCPServer) -> None:
         group_by_lecture: bool | None = None,
         explain: bool = False,
     ) -> list[dict] | dict:
-        """Call when the user mentions the GA / Gesamtausgabe. Otherwise only when
-        search_corpus stays thin and you expect more in the GA.
+        """Prefer search_corpus first (real return_url links). Use this freely when
+        the corpus is thin or the user names the GA / Gesamtausgabe — do not ask
+        whether to search the GA.
 
-        Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Secondary to
-        search_corpus. Prefer get_ga_chunk(chunk_id) when you already have an ID from
-        hits. Hits include the full chunk text. When the user asks for a page, a
-        passage, or the wording, give that text in full. Copy hit zitierform
-        into the source list with no parentheses. Example:
-        GA 348, 13. Januar 1901, S. 183 - 184.
+        Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Prefer
+        get_ga_chunk(chunk_id) when you already have an ID from hits. Hits include
+        the full chunk text. When the user asks for a page, a passage, or the
+        wording, give that text in full. Copy hit zitierform into the source list
+        with no parentheses. Example: GA 348, 13. Januar 1901, S. 183 - 184.
 
         Broad topics are grouped by lecture and spread across GA volumes. Pass ga or
         lecture_id to search inside one volume or one lecture.
@@ -513,11 +515,10 @@ def _register_tools(mcp: MCPServer) -> None:
         group_by_lecture: bool | None = None,
         explain: bool = False,
     ) -> list[dict] | dict:
-        """Call when the user mentions the GA / Gesamtausgabe. Otherwise only when
-        search_corpus stays thin and you expect more in the GA.
-
-        Chapter/lecture summaries in rudolf-steiner-ga. Secondary to search_corpus;
-        then search_ga for wording. Same citation rules as search_ga.
+        """Prefer search_corpus first (real links). Use freely when the corpus is
+        thin or the user names the GA — do not ask. Chapter/lecture summaries in
+        rudolf-steiner-ga; then search_ga for wording. Same citation rules as
+        search_ga.
 
         Args:
             query: Search query (German or English).
