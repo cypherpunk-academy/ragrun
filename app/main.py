@@ -104,7 +104,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     cleanup_task = asyncio.create_task(_talk_cleanup_loop())
     logger.info("Talk cleanup background task started (every %ds)", _TALK_CLEANUP_INTERVAL_SECONDS)
 
-    if settings.use_hybrid_retrieval:
+    # Native BM25 runs in Qdrant; fastembed is only needed by ingest then and
+    # loads lazily there, so skip the warmup to keep it out of RAM.
+    if settings.use_hybrid_retrieval and not settings.bm25_native:
         try:
             from app.core.providers import get_sparse_embedder
 
