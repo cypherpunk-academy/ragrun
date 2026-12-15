@@ -52,8 +52,6 @@ Ist der Titel nur eine Nummer (`Vortrag 1`, `Erster Vortrag`, `VORTRAG EINS`), \
 lautet `zitierform` `Reihe, Vortrag n, Stuttgart, 17. Juni 1920, Abs. 4`. Keinen \
 Link erfinden. Ohne `citation` und ohne `zitierform`: voller deutscher Titel \
 (`band` / `segment_title`), ohne GA-Nummer.
-Ist der Treffer ein Vortrag und hat `links` mit `kind` = `drawing`, steht unter \
-dem Listeneintrag jede Tafelzeichnung als `[![label](thumb_url)](url)`.
 `search_ga`, `search_ga_summaries` und `get_ga_chunk` haben keine `return_url`. \
 Jeder Treffer hat `zitierform`. In der Liste steht nach der Nummer genau dieses \
 `zitierform`, ohne runde Klammern und ohne Link. Form: \
@@ -104,10 +102,12 @@ nennen. Bei `herkunft: kuratiert` steht der ganze Chunk in `wegweiser[].text` �
 vollstaendig lesen, bevor ein Satz als fehlend gilt; nicht woertlich vorlesen.
 
 ## Vortraege und GA
+`find_lectures` nach Datum, Ort oder Titel (auch ohne Text im Korpus). \
 `list_lectures` mit Feld `ga` (nie im Titel). `get_lecture_info`: Ort, Datum, Zyklus.
-`get_passage` und `get_lecture_info` koennen `links` liefern (Shop, anthroposophy.ai, \
-Manuskripte, Tafelzeichnungen). Am Ende einer Vortragsnachschrift die vorhandenen \
-Links als Markdown auflisten: `[label](url)`.
+`get_passage` und `get_lecture_info` koennen `links` liefern (Shop, anthroposophy.ai).
+`get_lecture_originals` nur, wenn der Nutzer nach Tafelzeichnung, Zeichnung, \
+Manuskript, Scan oder Original fragt — sonst diese Links nicht nennen und nicht \
+an eine Nachschrift haengen. Bei Treffern: Markdown `[label](url)`.
 `search_ga` / `search_ga_summaries`: wenn der Nutzer die GA oder Gesamtausgabe \
 erwaehnt, dort suchen. Sonst nur, wenn `search_corpus` duenn bleibt und du in der \
 GA mehr erwartest (etwa Vortraege, die nicht im Korpus sind).
@@ -332,9 +332,11 @@ def _register_tools(mcp: MCPServer) -> None:
     from .tools import (
         append_to_protocol,
         create_work_text,
+        find_lectures,
         get_ga_chunk,
         get_handoff,
         get_lecture_info,
+        get_lecture_originals,
         get_passage,
         get_protocol,
         get_work_text,
@@ -399,9 +401,9 @@ def _register_tools(mcp: MCPServer) -> None:
         external author contributes to a topic; they appear in hits but are not
         original sources — present as the author's contribution. kurzfassung
         (ref) is a short GA summary, not a citation and
-        not a chunk to load with get_ga_chunk. A lecture hit may include links of
-        kind drawing only. Under that list entry, render each as
-        [![label](thumb_url)](url).
+        not a chunk to load with get_ga_chunk. Manuscripts and drawings are not
+        on search hits — use get_lecture_originals only when the user asks for
+        them.
 
         Catalog quotes (quotes=author|quoted): searches body chunks with catalog
         quote marks. Hits are slim {author, text, return_url} (Universal Link);
@@ -583,8 +585,9 @@ def _register_tools(mcp: MCPServer) -> None:
     async def tool_get_lecture_info(source_id: str) -> dict:
         """Look up a lecture by UUID or catalog id.
 
-        Returns location, date, cycle, has_chunks, display_title and zitierform
-        without a GA number.
+        Returns location, date, cycle, has_chunks, display_title and zitierform.
+        Links are shop / anthroposophy.ai only. Use get_lecture_originals for
+        manuscripts and drawings.
 
         Args:
             source_id: Lecture UUID or catalog id (YYYYMMDD[a-z]).
@@ -606,6 +609,54 @@ def _register_tools(mcp: MCPServer) -> None:
         """
         try:
             return await list_lectures(ga=ga)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="find_lectures")
+    async def tool_find_lectures(
+        datum: str | None = None,
+        ort: str | None = None,
+        titel: str | None = None,
+        query: str | None = None,
+        limit: int = 10,
+    ) -> dict:
+        """Find catalog lectures by date, place, and/or title.
+
+        Use when the user names a date, place, or lecture title and you do not
+        yet have a lecture UUID or GA number. Works without chunks. No
+        manuscript or drawing links — use get_lecture_originals when asked.
+
+        Args:
+            datum: Date or catalog id (10.01.1920, 1920-01-10, 10. Januar 1920,
+                19200110, 19200110b).
+            ort: Place substring (e.g. Dornach).
+            titel: Title or occasion substring.
+            query: Free text over title, occasion, place when other fields empty.
+            limit: Max results 1–20 (default 10).
+        """
+        try:
+            return await find_lectures(
+                datum=datum,
+                ort=ort,
+                titel=titel,
+                query=query,
+                limit=limit,
+            )
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="get_lecture_originals")
+    async def tool_get_lecture_originals(source_id: str) -> dict:
+        """Manuscript and Tafelzeichnung links for a lecture (on demand only).
+
+        Call only when the user asks for Tafelzeichnung, Zeichnung, Manuskript,
+        Scan, or Original. Otherwise do not mention these links.
+
+        Args:
+            source_id: Lecture UUID or catalog id (YYYYMMDD[a-z]).
+        """
+        try:
+            return await get_lecture_originals(source_id=source_id)
         except Exception as exc:
             return _tool_infra_error(exc)
 
