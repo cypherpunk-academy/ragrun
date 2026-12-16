@@ -88,3 +88,13 @@ def test_read_passages_unknown_id(mock_fetch_one):
     mock_fetch_one.return_value = None
     out = read_passages(MagicMock(), paragraph_id="00000000-0000-0000-0000-000000000000")
     assert out["error"] == "paragraph not found"
+
+
+def test_malformed_paragraph_id_is_not_found_without_db():
+    from unittest.mock import MagicMock
+
+    from app.services.passage_read_service import read_passages
+
+    engine = MagicMock()
+    assert read_passages(engine, paragraph_id="abc") == {"error": "paragraph not found"}
+    engine.connect.assert_not_called()

@@ -494,7 +494,7 @@ def test_H_07(live: Live):
     """H-07: Absatz aus dem Handoff ist über get_passage lesbar."""
     handoff = live.call("a", "get_handoff", {"handoff_id": live.handoff_id})
     assert handoff.get("error") is None, handoff
-    passage = live.call("a", "get_passage", {"paragraph_id": handoff["paragraph_id"]})
+    passage = live.call("a", "get_passage", {"paragraph_id": handoff["from_paragraph_id"]})
     assert passage.get("text")
     assert passage.get("paragraph_id") == live.para_id
 
@@ -522,7 +522,7 @@ def test_CITE_03(live: Live):
             "segment_slug": live.segment,
             "entry_type": "note",
             "content": "[TEST] CITE-03",
-            "paragraph_id": live.para_id,
+            "from_paragraph_id": live.para_id,
         },
     )
     protocol = live.call("a", "get_protocol", {"source_id": live.source_id, "segment_slug": live.segment})

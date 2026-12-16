@@ -1,6 +1,7 @@
 """Read paragraphs for MCP get_passage (plan §4, E9)."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy import text
@@ -51,7 +52,13 @@ def _attach_citations(engine: Engine, items: list[dict[str, Any]]) -> None:
             item["citation"] = citation
 
 
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
 def _fetch_one(engine: Engine, paragraph_id: str) -> dict[str, Any] | None:
+    # rag_paragraphs.id is uuid: a malformed id would raise a DataError in Postgres.
+    if not _UUID_RE.match(paragraph_id):
+        return None
     with engine.connect() as conn:
         row = conn.execute(
             text(_PARAGRAPH_SELECT + " AND p.id = :pid"),
