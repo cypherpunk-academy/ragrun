@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seed durable [FIXTURE] work texts for Anton and Antonia.
+"""Seed durable [FIXTURE] comments (rag_comments) for Anton and Antonia.
 
 IDs come from ``tests/mcp/mcp_testdata.yaml``. Existing rows with those IDs are
 left unchanged. Cleanup only deletes ``[TEST]`` rows, so fixtures survive.
@@ -89,7 +89,7 @@ def seed(conn, data: dict[str, Any]) -> tuple[int, int]:
     skipped = 0
     for spec in specs:
         exists = conn.execute(
-            text("SELECT 1 FROM app_notes WHERE id = :id AND deleted_at IS NULL"),
+            text("SELECT 1 FROM rag_comments WHERE id = CAST(:id AS uuid) AND deleted_at IS NULL"),
             {"id": spec["id"]},
         ).scalar()
         if exists:
@@ -98,14 +98,16 @@ def seed(conn, data: dict[str, Any]) -> tuple[int, int]:
         conn.execute(
             text(
                 """
-                INSERT INTO app_notes (
-                  id, user_id, title, content, text_type, paragraph_id,
-                  conversation_url, status, version, created_by
+                INSERT INTO rag_comments (
+                  id, user_id, title, content, text_type, source_id, segment_index,
+                  from_paragraph_id, to_paragraph_id, anchor, status, version, created_by
                 )
-                VALUES (
-                  :id, CAST(:uid AS uuid), :title, :content, :text_type, :para,
-                  NULL, 'draft', 1, 'user'
-                )
+                SELECT CAST(:id AS uuid), CAST(:uid AS uuid), :title, :content, :text_type,
+                       p.source_id, p.segment_index, p.id, p.id, p.lemma_fingerprint,
+                       'draft', 1, 'user'
+                FROM (SELECT 1) one
+                LEFT JOIN rag_paragraphs p ON p.id = CAST(:para AS uuid)
+                ON CONFLICT (id) DO NOTHING
                 """
             ),
             {
@@ -126,8 +128,8 @@ def main() -> None:
     engine = create_engine(_dsn())
     with engine.begin() as conn:
         created, skipped = seed(conn, data)
-    print(f"fixture notes created: {created}")
-    print(f"fixture notes skipped: {skipped}")
+    print(f"fixture comments created: {created}")
+    print(f"fixture comments skipped: {skipped}")
 
 
 if __name__ == "__main__":

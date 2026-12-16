@@ -399,7 +399,7 @@ def note_display_title(
     content: str | None,
     citation: dict[str, Any] | None,
 ) -> tuple[str, str]:
-    """Return (display_title, title_source) for work-text lists."""
+    """Return (display_title, title_source) for comment lists."""
     if title and str(title).strip():
         return str(title).strip(), "stored"
     heading = _first_markdown_heading(content)
@@ -410,7 +410,7 @@ def note_display_title(
         return sentence, "first_sentence"
     if citation and citation.get("zitierform"):
         return str(citation["zitierform"]), "citation"
-    return "Arbeitstext ohne Titel", "fallback"
+    return "Kommentar ohne Titel", "fallback"
 
 
 _CITation_SELECT = """

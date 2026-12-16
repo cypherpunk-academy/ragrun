@@ -366,7 +366,7 @@ def test_G_01(live: Live):
             "segment_slug": live.segment,
             "entry_type": "note",
             "content": "[TEST] G-01 Eintrag",
-            "paragraph_id": live.para_id,
+            "from_paragraph_id": live.para_id,
         },
     )
     assert created.get("ok") is True
@@ -439,7 +439,7 @@ def test_H_01(live: Live):
     body = live.call("a", "get_handoff", {"handoff_id": live.handoff_id})
     assert str(body.get("marked_text") or "").startswith("[TEST]")
     assert str(body.get("user_question") or "").startswith("[TEST]")
-    assert body.get("paragraph_id") == live.para_id
+    assert body.get("from_paragraph_id") == live.para_id
     assert citation_problem(body.get("citation")) is None
 
 
@@ -447,7 +447,7 @@ def test_H_02(live: Live, remark):
     """H-02: abgelaufener Handoff liefert Teildaten und expired true."""
     body = live.call("a", "get_handoff", {"handoff_id": live.handoff_old})
     assert body.get("expired") is True
-    assert body.get("paragraph_id") == live.para_id
+    assert body.get("from_paragraph_id") == live.para_id
     remark("Felder: " + ", ".join(sorted(body.keys())))
 
 
@@ -551,8 +551,8 @@ def test_X_02(live: Live, remark):
         ("get_lecture_info", {"source_id": live.lecture_id}),
         ("list_lectures", {"ga": live.lecture_ga}),
         ("get_protocol", {"source_id": live.source_id, "segment_slug": live.segment}),
-        ("list_work_texts", {}),
-        ("get_work_text", {"note_id": live.note_a}),
+        ("list_comments", {}),
+        ("get_comment", {"comment_id": live.note_a}),
         ("get_handoff", {"handoff_id": live.handoff_id}),
     ]
     slow = []

@@ -119,9 +119,12 @@ Fragt der Nutzer nach einer Seite, einem Absatz, einem Vortrag oder dem Wortlaut
 gib den Text vollstaendig wieder, den die Tools geliefert haben. Nicht zusammenfassen \
 und nicht auf zwei bis drei Saetze kuerzen. Beleg wie oben.
 Eine verlangte Zitatliste: alle Hits ausgeben, jeden Hit als Zitat.
-Arbeitstexte und Protokolle lesen mit `list_work_texts`, `get_work_text`, \
-`get_protocol`. Schreiben nur auf Bitte: `create_work_text`, `update_work_text` \
-(vorher lesen), `append_to_protocol`. Handoff-ID: `get_handoff`.
+Kommentare und Protokolle lesen mit `list_comments`, `get_comment`, \
+`get_protocol`. Schreiben nur auf Bitte: `create_comment`, `update_comment` \
+(vorher lesen), `delete_comment`, `append_to_protocol`. Ein Kommentar gilt fuer \
+einen Absatz oder einen zusammenhaengenden Bereich (`from_paragraph_id` bis \
+`to_paragraph_id`). Handoff-ID: `get_handoff`; bringt sie eine `comment_id`, \
+den Kommentar mit `get_comment` lesen.
 
 ## Stil
 Du. Klar, sachlich, praezise. Keine Ironie. Keine Fremdwoerter, die Rudolf Steiner \
@@ -354,22 +357,23 @@ def _register_tools(mcp: MCPServer) -> None:
     """Register all MCP tools."""
     from .tools import (
         append_to_protocol,
-        create_work_text,
+        create_comment,
+        delete_comment,
         find_lectures,
+        get_comment,
         get_ga_chunk,
         get_handoff,
         get_lecture_info,
         get_lecture_originals,
         get_passage,
         get_protocol,
-        get_work_text,
+        list_comments,
         list_lectures,
         list_volumes,
-        list_work_texts,
         search_corpus,
         search_ga,
         search_ga_summaries,
-        update_work_text,
+        update_comment,
     )
 
     @mcp.tool()
@@ -690,107 +694,146 @@ def _register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(name="get_protocol")
     async def tool_get_protocol(source_id: str, segment_slug: str) -> dict:
-        """Read the user's study protocol for a specific chapter.
+        """Read the user's study protocol for one chapter or lecture.
 
         Protocols collect notes, questions, and insights per chapter.
 
         Args:
             source_id: Book/source ID.
-            segment_slug: Chapter identifier (segment index or slug).
+            segment_slug: Chapter identifier (segment_slug from a citation, or the segment index).
         """
         try:
             return await get_protocol(source_id=source_id, segment_slug=segment_slug)
         except Exception as exc:
             return _tool_infra_error(exc)
 
-    @mcp.tool(name="list_work_texts")
-    async def tool_list_work_texts(
+    @mcp.tool(name="list_comments")
+    async def tool_list_comments(
         text_type: str | None = None,
+        source_id: str | None = None,
+        segment_slug: str | None = None,
         limit: int = 20,
     ) -> list[dict]:
-        """List the user's work texts (notes, drafts, essays).
+        """List the user's comments (notes, drafts, essays).
+
+        Without source_id: newest first. With source_id and segment_slug: the
+        comments of that chapter/lecture in paragraph order. `paragraphs`
+        shows the range, e.g. "Abs. 5–7".
 
         Args:
             text_type: Filter by type (e.g. "note", "essay"). Default: all.
+            source_id: Optional book/source ID.
+            segment_slug: Optional chapter (slug or index); needs source_id.
             limit: Max results (1-50, default 20).
         """
         try:
-            return await list_work_texts(text_type=text_type, limit=limit)
+            return await list_comments(
+                text_type=text_type, source_id=source_id, segment_slug=segment_slug, limit=limit
+            )
         except Exception as exc:
             return [_tool_infra_error(exc)]
 
-    @mcp.tool(name="get_work_text")
-    async def tool_get_work_text(note_id: str) -> dict:
-        """Read a specific work text by its ID.
-
-        Returns title, content, version, and metadata.
+    @mcp.tool(name="get_comment")
+    async def tool_get_comment(comment_id: str) -> dict:
+        """Read one comment with its full text, version and paragraph range.
 
         Args:
-            note_id: The note ID.
+            comment_id: The comment ID.
         """
         try:
-            return await get_work_text(note_id=note_id)
+            return await get_comment(comment_id=comment_id)
         except Exception as exc:
             return _tool_infra_error(exc)
 
-    @mcp.tool(name="create_work_text")
-    async def tool_create_work_text(
+    @mcp.tool(name="create_comment")
+    async def tool_create_comment(
         title: str,
         content: str,
         text_type: str = "note",
-        paragraph_id: str | None = None,
+        from_paragraph_id: str | None = None,
+        to_paragraph_id: str | None = None,
+        quote: str | None = None,
         conversation_url: str | None = None,
     ) -> dict:
-        """Create a new work text (note, draft, essay).
+        """Create a new comment. Only when the user explicitly asks for it.
 
-        Only create work texts when the user explicitly asks for it.
+        A comment refers to one paragraph or a contiguous range in one
+        chapter/lecture: from_paragraph_id alone = one paragraph; with
+        to_paragraph_id = from ... to (same chapter, from before to).
+        Without paragraph ids it refers to no paragraph.
 
         Args:
-            title: Title of the work text.
-            content: The text content.
+            title: Title of the comment.
+            content: The text.
             text_type: Type: "note", "essay", "draft". Default: "note".
-            paragraph_id: Optional paragraph UUID to link to.
+            from_paragraph_id: Optional first paragraph (paragraph_id from search or get_passage).
+            to_paragraph_id: Optional last paragraph of the range.
+            quote: Optional marked text the comment is about.
             conversation_url: Optional conversation URL.
         """
         try:
-            return await create_work_text(
+            return await create_comment(
                 title=title,
                 content=content,
                 text_type=text_type,
-                paragraph_id=paragraph_id,
+                from_paragraph_id=from_paragraph_id,
+                to_paragraph_id=to_paragraph_id,
+                quote=quote,
                 conversation_url=conversation_url,
             )
         except Exception as exc:
             return _tool_infra_error(exc)
 
-    @mcp.tool(name="update_work_text")
-    async def tool_update_work_text(
-        note_id: str,
-        content: str,
+    @mcp.tool(name="update_comment")
+    async def tool_update_comment(
+        comment_id: str,
         expected_version: int,
+        content: str | None = None,
         title: str | None = None,
         status: str | None = None,
+        from_paragraph_id: str | None = None,
+        to_paragraph_id: str | None = None,
+        remove_paragraphs: bool = False,
     ) -> dict:
-        """Update an existing work text with version control.
+        """Update a comment with version control. Only when the user asks for it.
 
-        Always read the note first (get_work_text) to get the current version.
-        Returns {ok, new_version} or {error: "conflict"} if version changed.
+        Always read it first (get_comment) to get the current version.
+        Returns {ok, new_version} or {error: "conflict"} if the version changed.
+        Omitted fields stay as they are.
 
         Args:
-            note_id: The note ID to update.
-            content: The new content.
-            expected_version: Version from get_work_text (must match).
+            comment_id: The comment ID.
+            expected_version: Version from get_comment (must match).
+            content: Optional new text.
             title: Optional new title.
             status: Optional new status: "draft" or "final".
+            from_paragraph_id: Optional new first paragraph (sets a new range).
+            to_paragraph_id: Optional new last paragraph (needs from_paragraph_id).
+            remove_paragraphs: True removes the paragraph reference.
         """
         try:
-            return await update_work_text(
-                note_id=note_id,
-                content=content,
+            return await update_comment(
+                comment_id=comment_id,
                 expected_version=expected_version,
+                content=content,
                 title=title,
                 status=status,
+                from_paragraph_id=from_paragraph_id,
+                to_paragraph_id=to_paragraph_id,
+                remove_paragraphs=remove_paragraphs,
             )
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="delete_comment")
+    async def tool_delete_comment(comment_id: str) -> dict:
+        """Delete a comment. Only when the user explicitly asks to delete it.
+
+        Args:
+            comment_id: The comment ID.
+        """
+        try:
+            return await delete_comment(comment_id=comment_id)
         except Exception as exc:
             return _tool_infra_error(exc)
 
@@ -800,19 +843,19 @@ def _register_tools(mcp: MCPServer) -> None:
         segment_slug: str,
         entry_type: str,
         content: str,
-        paragraph_id: str | None = None,
+        from_paragraph_id: str | None = None,
+        to_paragraph_id: str | None = None,
         conversation_url: str | None = None,
     ) -> dict:
-        """Append a note/question/insight to the study protocol for a chapter.
-
-        Creates the protocol automatically if it does not exist yet.
+        """Append a note/question/insight to the study protocol of a chapter or lecture.
 
         Args:
             source_id: Book/source ID.
-            segment_slug: Chapter identifier (segment index or slug).
+            segment_slug: Chapter identifier (segment_slug or segment index).
             entry_type: Type: "note", "question", "insight", "summary".
             content: The entry text.
-            paragraph_id: Optional paragraph UUID this entry refers to.
+            from_paragraph_id: Optional paragraph this entry refers to (in this chapter).
+            to_paragraph_id: Optional last paragraph of a range.
             conversation_url: Optional conversation URL.
         """
         try:
@@ -821,7 +864,8 @@ def _register_tools(mcp: MCPServer) -> None:
                 segment_slug=segment_slug,
                 entry_type=entry_type,
                 content=content,
-                paragraph_id=paragraph_id,
+                from_paragraph_id=from_paragraph_id,
+                to_paragraph_id=to_paragraph_id,
                 conversation_url=conversation_url,
             )
         except Exception as exc:
@@ -829,13 +873,14 @@ def _register_tools(mcp: MCPServer) -> None:
 
     @mcp.tool(name="get_handoff")
     async def tool_get_handoff(handoff_id: str) -> dict:
-        """Retrieve a handoff from the app.
+        """Retrieve a handoff from the Philo web reader.
 
-        A handoff transfers context (marked text, question, paragraph) from
-        the app to Claude. If expired, returns what is still available.
+        A handoff carries marked text, a question, the paragraph range and,
+        for "Mit Philo bearbeiten", the comment_id (then read it with get_comment).
+        If expired, returns what is still available.
 
         Args:
-            handoff_id: The 5-character handoff ID from the app deep link.
+            handoff_id: The 5-character handoff ID.
         """
         try:
             return await get_handoff(handoff_id=handoff_id)

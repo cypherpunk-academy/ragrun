@@ -27,8 +27,6 @@ if str(ROOT) not in sys.path:
 
 EMAIL_A = "anton.testo@ragxxx.com"
 EMAIL_B = "antonia.testa@ragxxx.com"
-SOURCE_ID = "4b8e4c2a-3f1b-4d2e-9c4a-8e4f4b2c3a1d"
-SEGMENT = "xiii-der-wert-des-lebens-pessimismus-und-optimismus"
 PARA_ID = "6dd87d4c-73a3-4796-b690-61cba295afd1"
 
 _HANDOFF_CHARS = "abcdefghijkmnpqrstuvwxyz23456789"
@@ -72,7 +70,7 @@ def main() -> None:
         conn.execute(
             text(
                 """
-                DELETE FROM handoffs
+                DELETE FROM rag_handoffs
                 WHERE user_id IN (CAST(:a AS uuid), CAST(:b AS uuid))
                   AND (
                     COALESCE(marked_text, '') LIKE '[TEST]%'
@@ -86,14 +84,17 @@ def main() -> None:
         conn.execute(
             text(
                 """
-                INSERT INTO handoffs (
-                  id, user_id, paragraph_id, source_id, segment_slug,
+                INSERT INTO rag_handoffs (
+                  id, user_id, from_paragraph_id, to_paragraph_id, source_id, segment_index,
                   marked_text, user_question, return_url, expires_at
                 )
-                VALUES
-                  (:h1, CAST(:a AS uuid), :para, :sid, :seg, :mt1, :q1, :url, now() + interval '24 hours'),
-                  (:h2, CAST(:a AS uuid), :para, :sid, :seg, :mt2, :q2, :url, now() - interval '1 hour'),
-                  (:h3, CAST(:b AS uuid), :para, :sid, :seg, :mt3, :q3, :url, now() + interval '24 hours')
+                SELECT v.id, v.uid, p.id, p.id, p.source_id, p.segment_index, v.mt, v.q, :url, v.exp
+                FROM (VALUES
+                  (:h1, CAST(:a AS uuid), :mt1, :q1, now() + interval '24 hours'),
+                  (:h2, CAST(:a AS uuid), :mt2, :q2, now() - interval '1 hour'),
+                  (:h3, CAST(:b AS uuid), :mt3, :q3, now() + interval '24 hours')
+                ) AS v(id, uid, mt, q, exp)
+                JOIN rag_paragraphs p ON p.id = CAST(:para AS uuid)
                 """
             ),
             {
@@ -103,8 +104,6 @@ def main() -> None:
                 "h2": handoff_old,
                 "h3": handoff_b,
                 "para": PARA_ID,
-                "sid": SOURCE_ID,
-                "seg": SEGMENT,
                 "url": "https://dev.example/philo/return",
                 "mt1": "[TEST] markierter Text aus Absatz 1 (Anton gültig)",
                 "q1": "[TEST] Was meint Steiner hier mit Lebenszweck?",
