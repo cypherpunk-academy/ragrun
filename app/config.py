@@ -206,6 +206,12 @@ class Settings(BaseSettings):
     # Empty disables the rerank call even when ga_search_rerank is true.
     ga_search_rerank_url: str = ""
 
+    # MCP query log (plan suche-lesen-web §9): search_corpus calls and their
+    # hits go to mcp_queries / mcp_query_hits. Off by default. The user id is
+    # stored as sha256(salt + user_id); without a salt nothing is written.
+    query_log: bool = False
+    query_log_salt: str = ""
+
     # In some environments (e.g. restricted sandboxes) a present `.env` file may be
     # unreadable; fall back to environment variables only in that case.
     _env_file: str | None = ".env"

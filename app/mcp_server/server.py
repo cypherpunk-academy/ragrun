@@ -288,6 +288,27 @@ def _build_mcp_server() -> MCPServer:
     return mcp
 
 
+def _log_corpus_query(args: dict[str, Any], result: Any, started: float) -> None:
+    """Hand a search_corpus call to the query log (plan §9). Never raises."""
+    import time
+
+    try:
+        from mcp.server.auth.middleware.auth_context import get_access_token
+
+        from app.services.mcp_query_log import schedule_corpus_query_log
+
+        token = get_access_token()
+        schedule_corpus_query_log(
+            args=args,
+            result=result,
+            user_id=token.subject if token is not None else None,
+            client=token.client_id if token is not None else None,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
+    except Exception:
+        logger.exception("MCP query log: hand-off failed")
+
+
 def _tool_infra_error(exc: BaseException) -> dict[str, Any]:
     """Map infra failures to a structured MCP error (X-04)."""
     name = type(exc).__name__
@@ -429,19 +450,25 @@ def _register_tools(mcp: MCPServer) -> None:
             book: Optional work title filter for catalog quotes (source_title ILIKE).
             source_id: Optional work UUID (hits[].source_id, list_volumes, get_lecture_info). Limits the normal search to that one work.
         """
+        import time
+
+        args = {
+            "query": query,
+            "types": types,
+            "limit": limit,
+            "ref": ref,
+            "quotes": quotes,
+            "author": author,
+            "book": book,
+            "source_id": source_id,
+        }
+        started = time.monotonic()
         try:
-            return await search_corpus(
-                query=query,
-                types=types,
-                limit=limit,
-                ref=ref,
-                quotes=quotes,
-                author=author,
-                book=book,
-                source_id=source_id,
-            )
+            result = await search_corpus(**args)
         except Exception as exc:
             return _tool_infra_error(exc)
+        _log_corpus_query(args, result, started)
+        return result
 
     @mcp.tool(name="get_ga_chunk")
     async def tool_get_ga_chunk(chunk_id: str) -> dict:
