@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="default">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototyp Leseansicht · Vortrag 12</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Marcellus&display=swap" rel="stylesheet">
+<!-- Designsystem: unveraendert aus dem Corpus-Reader -->
+<link rel="stylesheet" href="../../app/reader/assets/book.css">
+<script type="module" src="https://cdn.jsdelivr.net/npm/@github/markdown-toolbar-element@2.2.2/dist/index.js"></script>
+<style>
+/* ===== Prototyp-Erweiterungen (§2e) ===== */
+:root {
+  --sidebar-width: 340px;
+  --header-height: 3rem;
+  --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+html[data-theme] {
+  --page-bg: color-mix(in srgb, var(--background) 94%, #6b5a3a);
+  --card-border: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --card-shadow: 0 1px 2px rgba(60, 40, 10, 0.07), 0 8px 24px rgba(60, 40, 10, 0.07);
+  --accent: #c8742a;
+  --mark-current: color-mix(in srgb, var(--background) 86%, #f0a050);
+  --mark-hover: color-mix(in srgb, var(--foreground) 22%, transparent);
+  --muted: color-mix(in srgb, var(--foreground) 45%, transparent);
+  --line: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --surface: var(--background);
+  --surface-2: color-mix(in srgb, var(--background) 92%, var(--foreground));
+}
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { width: 0; height: 0; }
+
+html[data-theme="dark"] {
+  --page-bg: color-mix(in srgb, var(--background) 82%, black);
+  --card-border: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --card-shadow: none;
+  --accent: #e0a060;
+  --mark-current: color-mix(in srgb, var(--background) 85%, #c87a3a);
+}
+
+body { background: var(--page-bg); }
+
+/* K2 Header */
+.book-header { gap: 0.5rem; height: var(--header-height); box-sizing: border-box; padding-left: 0.5rem; background: var(--page-bg); }
+.book-header .icon-btn { position: relative; z-index: 2; }
+.icon-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem;
+  min-width: 2.2rem; height: 2.2rem; padding: 0 0.45rem; border: 0; border-radius: 999px;
+  background: transparent; color: var(--foreground); cursor: pointer; font: 500 0.85rem var(--ui-font);
+}
+.icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--surface-2); }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.icon-btn svg { width: 1.15rem; height: 1.15rem; }
+.badge {
+  font: 600 0.7rem var(--ui-font); min-width: 1.1rem; height: 1.1rem; padding: 0 0.3rem; box-sizing: border-box;
+  border-radius: 999px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* Layout mit Seitenleiste */
+body { overflow-x: clip; }
+.layout { transition: padding-left 0.2s ease; padding-inline: 3.25rem; }
+@media (max-width: 900px) { .layout { padding-inline: 0.75rem; } }
+@media (max-width: 640px) { .layout { padding-inline: 0; } }
+@media (min-width: 1100px) {
+  body.sidebar-open .layout { padding-left: var(--sidebar-width); }
+}
+
+/* K1 Textrahmen */
+/* Titelzeile bleibt im fixierten Header, horizontal auf der Textspalte. */
+.lecture-kicker {
+  position: absolute; top: 0; height: 100%;
+  left: calc(3.25rem + 2.75rem + 1px);
+  right: calc(3.25rem + 2.75rem + 1px);
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.lecture-kicker-row {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: 0.15rem;
+  width: min(100%, var(--text-width)); min-width: 0;
+}
+.lecture-kicker-row .book-header-line { flex: 1; min-width: 0; }
+@media (max-width: 900px) {
+  .lecture-kicker { left: calc(0.75rem + 2.75rem + 1px); right: calc(0.75rem + 2.75rem + 1px); }
+}
+@media (max-width: 640px) {
+  .lecture-kicker { left: 1rem; right: 1rem; }
+}
+@media (min-width: 1100px) {
+  body.sidebar-open .lecture-kicker { left: calc(var(--sidebar-width) + 2.75rem + 1px); }
+}
+
+main.book-card {
+  margin: 1.75rem auto 3rem;
+  padding: 2.25rem 2.75rem 3rem;
+  background: var(--background);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  box-shadow: var(--card-shadow);
+}
+@media (max-width: 640px) {
+  main.book-card { margin: 0; border-radius: 0; border-inline: 0; padding: 1.25rem 1rem 2rem; }
+}
+.book-card h1 { margin-top: 0; text-align: center; }
+.book-card .book-meta { text-align: center; }
+
+/* K4 Absatz */
+.book-paragraph {
+  position: relative; cursor: text;
+  border-radius: 10px; margin-inline: -12px; padding-inline: 12px;
+  transition: background-color 0.15s ease;
+}
+.book-paragraph::before {
+  content: ""; position: absolute; left: -2px; top: 0.35em; bottom: 0.35em; width: 3px; border-radius: 2px;
+  background: transparent; transition: background-color 0.15s ease;
+}
+.book-paragraph:hover::before { background: var(--mark-hover); }
+.book-paragraph.is-current { background: var(--mark-current); }
+.book-paragraph.is-current::before { background: transparent; }
+.book-paragraph.is-flash { animation: flash 1.2s ease; }
+@keyframes flash { 0% { background: var(--mark-current); } 100% { background: transparent; } }
+
+.c-mark {
+  position: absolute; right: -2.6rem; top: 0.3em;
+  display: inline-flex; align-items: center; gap: 0.2rem; height: 1.5rem; padding: 0 0.4rem;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  color: var(--accent); font: 600 0.72rem var(--ui-font); cursor: pointer;
+}
+.c-mark svg { width: 0.8rem; height: 0.8rem; }
+.c-mark:hover { border-color: var(--accent); }
+.c-add {
+  display: none; box-sizing: border-box; width: 1.55rem; height: 1.55rem; min-width: 0; padding: 0;
+  justify-content: center; align-items: center; color: var(--p-num-color);
+  border-color: color-mix(in srgb, var(--p-num-color) 45%, transparent);
+}
+.c-add svg { width: 0.78rem; height: 0.78rem; }
+.c-add:hover { color: var(--foreground); border-color: var(--p-num-color); }
+@media (max-width: 900px) { .c-mark { right: 0; top: -0.9rem; } }
+@media (max-width: 640px) { .c-add { display: inline-flex; } }
+
+::selection { background: color-mix(in srgb, #f0a050 40%, transparent); }
+
+/* K5 Kontextmenue */
+.menu {
+  position: fixed; z-index: 60; min-width: 15rem; max-width: 20rem;
+  padding: 0.35rem; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--foreground);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.16), 0 2px 6px rgba(0,0,0,0.08);
+  font: 0.9rem/1.3 var(--ui-font);
+}
+.menu[hidden] { display: none; }
+.menu-head { padding: 0.35rem 0.6rem 0.45rem; color: var(--muted); font-size: 0.75rem; border-bottom: 1px solid var(--line); margin-bottom: 0.25rem; }
+.menu-head q { color: inherit; font-style: italic; }
+.menu-item {
+  display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.45rem 0.6rem; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); outline: none; }
+.menu-item .ico { width: 1.1rem; text-align: center; opacity: 0.8; }
+.menu-item.danger { color: #b3261e; }
+html[data-theme="dark"] .menu-item.danger { color: #f2b8b5; }
+.menu-sep { height: 1px; background: var(--line); margin: 0.3rem 0.2rem; }
+.menu-label { padding: 0.35rem 0.6rem 0.15rem; font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.6rem; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.seg button {
+  border: 0; background: transparent; color: inherit; font: 500 0.8rem var(--ui-font); padding: 0.25rem 0.6rem; cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-checked="true"] { background: var(--foreground); color: var(--background); }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.sel-btn {
+  position: fixed; z-index: 55; display: none; height: 1.9rem; padding: 0 0.6rem; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--foreground); cursor: pointer;
+  font: 500 0.8rem var(--ui-font); box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+.sel-btn.show { display: inline-flex; align-items: center; gap: 0.3rem; }
+
+/* K6 Seitenleiste — gleiche Fläche wie neben dem Text, Inhalt auf dem Papier der Karte */
+.sidebar {
+  position: fixed; z-index: 30; top: var(--header-height); bottom: 0; left: 0; width: var(--sidebar-width);
+  display: flex; flex-direction: column;
+  background: var(--page-bg); border-right: 0;
+  transform: translateX(-100%); transition: transform 0.2s ease, box-shadow 0.2s ease;
+  font: 0.95rem/1.4 var(--font-family); color: var(--foreground);
+}
+body.sidebar-open .sidebar { transform: none; }
+.backdrop { display: none; }
+@media (max-width: 1099px) {
+  body.sidebar-open .sidebar { box-shadow: 8px 0 30px rgba(0,0,0,0.18); }
+  body.sidebar-open .backdrop { display: block; position: fixed; inset: var(--header-height) 0 0 0; z-index: 25; background: rgba(0,0,0,0.18); }
+}
+@media (max-width: 480px) { :root { --sidebar-width: 88vw; } }
+
+.tabs { display: flex; align-items: flex-end; gap: 0.15rem; padding: 0.7rem 0.85rem 0; border-bottom: 0; }
+.tab {
+  position: relative; display: inline-flex; align-items: center; gap: 0.4rem;
+  border: 0; background: transparent; color: var(--p-num-color); cursor: pointer;
+  font: 400 1.02rem var(--header-font-family); padding: 0.35rem 0.55rem 0.65rem;
+}
+.tab svg { width: 1.15rem; height: 1.15rem; display: block; flex: none; }
+.tab[aria-selected="true"] { color: var(--foreground); }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0.45rem; right: 0.45rem; bottom: 0.32rem; height: 1px; background: var(--accent); border-radius: 1px; }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.tab .x { margin-left: 0.1rem; font: 400 0.95rem/1 var(--ui-font); opacity: 0.55; }
+.tab[hidden] { display: none; }
+.panel { flex: 1; overflow-y: auto; padding: 0.4rem 0 2rem; scrollbar-width: none; }
+.panel::-webkit-scrollbar { width: 0; height: 0; }
+#panel-list { padding-bottom: 100vh; }
+.panel[hidden] { display: none; }
+
+.p-row {
+  display: flex; gap: 0.45rem; align-items: baseline; width: 100%; box-sizing: border-box;
+  padding: 0.4rem 0.9rem; border: 0; background: transparent; cursor: pointer; text-align: left;
+  color: var(--muted); font: 400 0.82rem var(--ui-font);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.p-row:hover { color: var(--foreground); }
+.p-row .n { font-family: var(--font-family); font-variant-numeric: tabular-nums; min-width: 2.1rem; }
+.p-row .w { font-family: var(--font-family); font-size: 0.98rem; font-style: italic; overflow: hidden; text-overflow: ellipsis; }
+.p-row.in-view { color: var(--foreground); box-shadow: inset 2px 0 0 var(--accent); }
+.p-row.is-current { background: transparent; color: var(--foreground); }
+.group-label { padding: 0.85rem 1.05rem 0.2rem; font: 1rem var(--header-font-family); letter-spacing: 0.01em; text-transform: none; color: var(--p-num-color); }
+
+.card {
+  position: relative; margin: 0.2rem 0.85rem 0.65rem 2.6rem; padding: 0.7rem 2rem 0.75rem 0.85rem;
+  border: 1px solid var(--card-border); border-radius: 10px; background: var(--background);
+  box-shadow: var(--card-shadow); cursor: pointer;
+}
+.card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--card-border)); }
+.card.is-open { border-color: color-mix(in srgb, var(--accent) 70%, var(--card-border)); }
+.card-title { font: 500 1.08rem/1.25 var(--font-family); color: var(--foreground); }
+.card-text {
+  margin-top: 0.2rem; font: 0.98rem/1.35 var(--font-family); color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card-meta { margin-top: 0.4rem; font: 0.78rem var(--header-font-family); color: var(--p-num-color); display: flex; gap: 0.55rem; flex-wrap: wrap; }
+.card-meta .also { color: var(--accent); }
+.card .hamb { position: absolute; top: 0.35rem; right: 0.3rem; min-width: 1.8rem; height: 1.8rem; }
+.card.deprecated { opacity: 0.62; background: var(--surface-2); }
+.card.deprecated .tag { font-size: 0.68rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
+.card input.rename {
+  width: 100%; box-sizing: border-box; font: 500 1.05rem var(--font-family); color: var(--foreground);
+  background: var(--surface-2); border: 1px solid var(--accent); border-radius: 5px; padding: 0.15rem 0.35rem;
+}
+.confirm { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; font-size: 0.8rem; }
+
+.btn {
+  border: 1px solid var(--line); background: var(--surface); color: var(--foreground); border-radius: 6px;
+  padding: 0.3rem 0.7rem; font: 500 0.8rem var(--ui-font); cursor: pointer;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Bearbeiten-Tab */
+.editor { padding: 0.3rem 1.05rem 1.2rem; display: flex; flex-direction: column; gap: 0.85rem; }
+.editor label { font: 0.95rem var(--header-font-family); letter-spacing: 0.01em; text-transform: none; color: var(--p-num-color); }
+.editor input[type=text], .editor textarea {
+  width: 100%; box-sizing: border-box; color: var(--foreground);
+}
+.editor input[type=text] {
+  font: 500 1.45rem/1.25 var(--font-family);
+  background: transparent; border: 0; border-radius: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent);
+  padding: 0.15rem 0 0.4rem;
+}
+.editor textarea {
+  font: 1.08rem/1.5 var(--font-family); min-height: 11rem; resize: vertical;
+  background: var(--background); border: 1px solid var(--card-border); border-radius: 10px;
+  box-shadow: var(--card-shadow); padding: 0.85rem 0.95rem;
+}
+.editor input:focus, .editor textarea:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, var(--card-border)); }
+.editor textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.editor markdown-toolbar {
+  display: flex; flex-wrap: wrap; gap: 0.15rem; margin: 0.1rem 0 0.35rem;
+}
+.editor markdown-toolbar button {
+  min-width: 2.75rem; min-height: 2.5rem; padding: 0 0.55rem;
+  border: 0; border-radius: 8px; background: transparent; color: var(--p-num-color);
+  font: 500 1.05rem var(--header-font-family); cursor: pointer;
+}
+.editor markdown-toolbar button:hover,
+.editor markdown-toolbar button:focus-visible {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); outline: none;
+}
+.range { display: flex; flex-direction: column; align-items: stretch; gap: 0.4rem; }
+.range select {
+  appearance: none; -webkit-appearance: none;
+  width: 100%; box-sizing: border-box;
+  font: italic 1.05rem/1.3 var(--font-family);
+  color: var(--p-num-color);
+  background-color: color-mix(in srgb, var(--foreground) 8%, var(--page-bg));
+  box-shadow: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='none' stroke='%23726e68' stroke-width='1.5' stroke-linecap='round' d='M1 1.5 6 6.5 11 1.5'/></svg>");
+  background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 999px;
+  box-shadow: none;
+  padding: 0.4rem 2rem 0.45rem 0.9rem; cursor: pointer;
+}
+html[data-theme="dark"] .range select {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='none' stroke='%23abc1d5' stroke-width='1.5' stroke-linecap='round' d='M1 1.5 6 6.5 11 1.5'/></svg>");
+}
+.range select:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, var(--card-border)); }
+.range .pm {
+  flex: none; align-self: center; width: 2rem; height: 2rem; margin: 0; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 8%, var(--page-bg));
+  box-shadow: none; color: var(--p-num-color);
+  font: 500 1.2rem/1 var(--font-family); cursor: pointer;
+}
+.range .pm:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 28%, transparent); }
+.range .pm:disabled { opacity: 0.35; cursor: default; }
+.range .pm:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.range-follow { display: flex; align-items: center; gap: 0.5rem; }
+.range-follow select { flex: 1; min-width: 0; }
+.range-to { flex: none; font: 0.95rem var(--header-font-family); color: var(--p-num-color); }
+.range-none { display: flex; gap: 0.7rem; align-items: center; }
+.card.deprecated .tag, .card .tag.lost { font-size: 0.68rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
+.card .tag.lost { color: #b3261e; border-color: color-mix(in srgb, #b3261e 45%, transparent); }
+html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
+.editor .actions { display: flex; gap: 0.35rem; align-items: center; justify-content: flex-end; margin-top: 0.2rem; }
+.editor .actions .btn {
+  border: 0; background: transparent; border-radius: 999px;
+  padding: 0.4rem 0.8rem; font: 400 0.95rem var(--header-font-family); color: var(--foreground);
+}
+.editor .actions .btn:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.editor .actions .btn.primary { background: var(--accent); color: #fff; }
+.editor .actions .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
+.editor .actions .btn:disabled { opacity: 0.38; cursor: default; }
+.editor .actions .btn:disabled:hover { background: transparent; }
+.editor .actions .btn.primary:disabled {
+  opacity: 1; background: color-mix(in srgb, var(--foreground) 14%, var(--page-bg));
+  color: color-mix(in srgb, var(--foreground) 38%, transparent);
+}
+.editor .actions .btn.primary:disabled:hover { background: color-mix(in srgb, var(--foreground) 14%, var(--page-bg)); }
+.editor .context { font: 0.92rem var(--header-font-family); color: var(--p-num-color); }
+.proto-entry { border-left: 2px solid var(--line); padding: 0.1rem 0 0.1rem 0.7rem; }
+.proto-entry .d { font-size: 0.72rem; color: var(--muted); }
+.proto-entry .t { font: 1rem/1.4 var(--font-family); }
+.proto-entry .ref { font-size: 0.75rem; color: var(--accent); cursor: pointer; }
+.empty { padding: 2rem 1rem; color: var(--muted); text-align: center; }
+
+/* Toast */
+.toast {
+  position: fixed; z-index: 80; left: 50%; bottom: 1.25rem; transform: translateX(-50%) translateY(150%);
+  max-width: min(36rem, 92vw); padding: 0.7rem 0.9rem; border-radius: 10px;
+  background: #2a2520; color: #f6efe2; font: 0.85rem/1.4 var(--ui-font); box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  transition: transform 0.2s ease; display: flex; flex-direction: column; gap: 0.35rem;
+}
+.toast.show { transform: translateX(-50%) translateY(0); }
+.toast code { font-size: 0.72rem; word-break: break-all; opacity: 0.8; }
+.toast a { color: #f0a050; }
+.toast .row { display: flex; gap: 0.8rem; align-items: center; justify-content: space-between; }
+.toast button { border: 0; background: transparent; color: #f6efe2; cursor: pointer; font-size: 1rem; }
+</style>
+</head>
+<body>
+
+<!-- K2 Fixierter Header -->
+<header class="book-header" id="header">
+  <button class="icon-btn" id="sidebarToggle" aria-controls="sidebar" aria-expanded="false" title="Kommentare (Seitenleiste)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>
+    <span class="badge" id="commentCount">0</span>
+  </button>
+  <div class="lecture-kicker">
+    <div class="lecture-kicker-row">
+      <a class="book-header-arrow" href="#" data-nav="prev" title="Voriger Vortrag: Vortrag 11">‹</a>
+      <p class="book-header-line">
+        <span class="book-header-keep">Rudolf Steiner</span><span class="book-header-sep">·</span>
+        <span class="book-header-keep">Dornach, 4. August 1922</span><span class="book-header-sep">·</span>
+        <span class="book-header-tail">Nationalökonomischer Kursus</span><span class="book-header-sep">·</span>
+        <span class="book-header-keep">Vortrag 12</span>
+      </p>
+      <a class="book-header-arrow" href="#" data-nav="next" title="Nächster Vortrag: Vortrag 13">›</a>
+    </div>
+  </div>
+  <button class="icon-btn" id="menuBtn" aria-haspopup="menu" aria-controls="menu" aria-expanded="false" title="Menü">
+    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+  </button>
+</header>
+
+<!-- K6 Seitenleiste -->
+<aside class="sidebar" id="sidebar" aria-label="Kommentare und Bearbeiten">
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-list" aria-selected="true" aria-controls="panel-list" aria-label="Kommentare" title="Kommentare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Kommentare</span></button>
+    <button class="tab" role="tab" id="tab-edit" aria-selected="false" aria-controls="panel-edit" aria-label="Bearbeiten" title="Bearbeiten" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Bearbeiten</span><span class="x" id="closeEdit" title="Schließen">×</span></button>
+  </div>
+  <div class="panel" id="panel-list" role="tabpanel" aria-labelledby="tab-list"></div>
+  <div class="panel" id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" hidden></div>
+</aside>
+<div class="backdrop" id="backdrop"></div>
+
+<!-- K1 + K3 Text -->
+<div class="layout">
+  <main class="book-card" id="text">
+    <h1>Zwölfter Vortrag</h1>
+    <p class="book-meta">Dornach, 4. August 1922</p>
+  </main>
+</div>
+
+<!-- K5 Kontextmenue -->
+<div class="menu" id="menu" role="menu" aria-label="Kontextmenü" hidden></div>
+<div class="menu" id="cardMenu" role="menu" aria-label="Kommentar-Menü" hidden></div>
+<button class="sel-btn" id="selBtn" title="Menü zur Auswahl">⋯ Auswahl</button>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+  var d = document.documentElement;
+
+  // ---------- Testdaten (GA 340, Vortrag 12, Abs. 1-8; echte paragraph_ids) ----------
+  var SOURCE_ID = "b22e8aa5-9404-5f01-aa82-358f54a8c13d";
+  var SEGMENT_INDEX = 11;
+  var ZITIER = "Nationalökonomischer Kursus, Vortrag 12, Dornach, 4. August 1922";
+  var PARAS = [
+    ["54152f45-83e1-43eb-8eeb-35e6c8afe671", "Ich habe Ihnen ja gestern eine sehr wichtige Frage formuliert, die aufgetreten ist, als die Volkswirtschaft sich anschickte, immer mehr und mehr überzugehen in die Weltwirtschaft. Nun, gerade dadurch bekommt aber die Preisfrage eine wesentlich andere Bedeutung, als sie vorher im Wirtschaftsleben hatte. Und wir müssen noch einiges uns ansehen, bevor wir uns eine Vorstellung machen können von den Faktoren, die eigentlich den Preis bestimmen; denn dasjenige, was zuletzt auftritt auf dem Markt oder überhaupt in der Zirkulation der Güter als Preis – als offenbarer Preis, möchte ich sagen –, das ist ja eigentlich von einer viel geringeren volkswirtschaftlichen Bedeutung als dasjenige, was hinter der Preisbildung liegt, was erst zuletzt zu der Preisbildung führt und was auch zugrunde liegt den Schwankungen des Preises."],
+    ["d65682de-bcfd-4192-9389-4fb29c44dacb", "Nun ist es ja so, dass diese Dinge, die vor der Preisbildung liegen, sowohl auf der Seite des Kaufenden wie auf der Seite des Verkaufenden, dass die sich hineinstellen in soziale Zusammenhänge, von denen es abhängt, in welcher Lage überhaupt der Käufer ist, ob der Käufer einer bestimmten Geldsumme einen größeren oder geringeren Wert beilegen muss – Wert nicht nur etwa im subjektiven Sinne. Volkswirtschaftlich kommt ja das Subjektive nur insofern in Betracht, als es richtig in objektiven Vorgängen begründet ist, als es auf einer richtigen Beurteilung der objektiven Vorgänge beruht. Aber es kommt der Wert des Geldes vor allen Dingen auch in objektiver Beziehung in Betracht. Denn es lässt sich heute nicht die wirtschaftliche Frage ganz abgesondert von der sozialen Frage betrachten. Nur wenn man das Ineinanderspielen der beiden wirklich ins Auge fasst, kann man zu einem gültigen Urteil kommen. Und so muss man schon berücksichtigen, dass die Unzufriedenheit, die soziale Unzufriedenheit, die dann den sozialen Unruhen zugrunde liegt, zusammenhängt vor allen Dingen mit demjenigen, was vor der Preisbildung liegt und sich zuletzt in der Preisbildung auslebt. Indem ich Ihnen gezeigt habe, dass ja auch in dem Entlohnen, also in derjenigen Preisbildung, die zuletzt in der Lohnhöhe sich innerhalb der heutigen Wirtschaft ausdrückt, eigentlich ein Kauf und Verkauf vorliegt, werden Sie verstehen, dass alles, was zu den Lohnkämpfen führt, im Grunde genommen auf den sozialen Zusammenhängen beruht, in denen sowohl der Arbeiter wie der Unternehmer drinnenstehen, und deren Abschluss in derjenigen Preisbildung eben vorliegt, die die Entlohnung bildet. So dass wir also vor allen Dingen wissen müssen: In welcher Weise wirkt dasjenige, was ja sowohl bei Kauf und Verkauf, wie bei der Entlohnung, wie auch im übrigen der Volkswirtschaft, eben heute schon einmal die große Rolle spielt, inwiefern wirkt das Geld als solches innerhalb des wirtschaftlichen Prozesses ein auf die Preisbildung? – Wir müssen unterscheiden zwischen dem, was zuletzt als Geldpreis zustande kommt, und dem, was eigentlich den Wert des Geldes in einer Hand, möchte ich sagen – sowohl in der Hand des Verkäufers wie in der des Käufers ausmacht. Wir müssen daher heute etwas das Geld betrachten."],
+    ["17b78ce4-c3ed-44d6-9222-93f6337315d0", "Nun finden Sie ja allerlei schöne Dinge in volkswirtschaftlichen Auseinandersetzungen über das Wesen des Geldes. So zum Beispiel finden Sie über das Wesen des Geldes erzählt in volkswirtschaftlichen Darstellungen eben die Eigenschaften, die Geld, wenn es überhaupt brauchbar sein soll als Geld, haben soll. Nun, diese Eigenschaften, die da angeführt werden, die müssen wir uns doch kritisch einmal ein klein wenig vor Augen stellen, damit Sie sehen, wie man herausarbeiten muss aus mancherlei, was gegenwärtig volkswirtschaftswissenschaftliche Vorstellungen sind, in etwas Gesondertes hinein. Da wird angeführt, das Geld müsse erstens einen allgemein anerkannten Wert besitzen. Nun handelt es sich darum, wer der Anerkennende in diesem Fall ist, der richtig Anerkennende. Denn damit, dass man sagt, das Geld müsse einen allgemein anerkannten Wert besitzen, hat man noch gar nichts gesagt, sondern damit hat man nur darauf hingewiesen, dass es eine Eigenschaft haben soll; man hat aber nicht gesagt, wie es diese Eigenschaft erhalten kann. Die zweite Eigenschaft ist noch merkwürdiger. Da wird zum Beispiel gesagt: Das Geld soll einen kleinen Umfang haben können und dann doch, weil es sehr selten ist, bei kleinem Umfang einen hohen Wert haben können. Nun ist das das beste Mittel – das hat schon Lykurg eingesehen, der etwas umfangreicheres Geld eingeführt hat als Mittel gegen die unrechtmäßige Bereicherung – nun ist diese Eigenschaft des Geldes ganz besonders dazu geeignet, dass man es leicht aufbewahren kann, und dass es schon aus diesem Grund einen verhältnismäßigen Anreiz zur Bereicherung bildet; denn wenn die Zwanzigmarkstücke so groß wären wie ein Tisch, so würde man es schwerer haben, sie aufzubewahren. Es würde die Sache nicht so bequem gehen mit dem Reichwerden wie jetzt; man würde das Reichwerden leichter bemerken und dergleichen. Also es handelt sich schon darum, dass dieses schließlich ja nur aus recht äußerlichen Gründen herausgesagt werden kann. Dann wird gesagt, das Geld müsse beliebig teilbar sein. Das ist auch etwas, was ich in einem nationalökonomischen Handbuch gefunden habe. Aber das kann man ja auch nicht anders vollziehen als durch irgendeine Anerkennung, durch irgendetwas, was erst geleistet wird. Das ist also etwas, was ziemlich nebulös ist. Dann wird gesagt, es muss leicht aufzubewahren sein. Nun, diese Eigenschaft des Leichtaufbewahrens, das ist es gerade, was uns erst in seiner ganzen Bedeutung entgegentreten wird, wenn wir unsere heutige Betrachtung eben anstellen."],
+    ["c8c36a7e-d0af-4649-8e7e-03c1f1bc7c83", "Wir müssen uns nämlich nicht nur darüber klar werden, dass dasjenige, was Natur ist, eigentlich erst einen volkswirtschaftlichen Wert bekommt, wenn es in die Zirkulation der Volkswirtschaft hineinkommt, von der Arbeit in Anspruch genommen wird, wir müssen uns nicht nur klar darüber sein, dass auch die Arbeit einen volkswirtschaftlichen Wert erhält durch die Art und Weise, wie sie organisiert ist, gegliedert ist, und dass auch das Kapital nur einen Wert bekommt dadurch, dass es vom Geist des Menschen erfasst und in den volkswirtschaftlichen Prozess hineingearbeitet wird, sondern wir müssen uns auch klar sein darüber, dass auch Geld als solches einen Wert durch die Zirkulation selber erhält. Nun müssen wir uns überlegen, wie Geld im Laufe der Zirkulation sich verändert. Dazu liegen schon die Voraussetzungen in dem, was ich Ihnen vorgebracht habe."],
+    ["d0e290c4-69f1-46d4-8911-4bfe7772be0b", "Wir haben es beim Geld zunächst zu tun mit gewöhnlichem Kaufgeld, mit demjenigen Geld also, das wir verwenden, um uns etwas zu kaufen, was uns zum Verbrauch dient. Wir haben es aber dann auch zu tun mit Leihgeld – das haben wir ja auch schon gesehen. Nun fragt es sich, ob denn das Leihgeld durch seinen volkswirtschaftlichen Zusammenhang ganz dasselbe ist wie das Kaufgeld. Wenn Sie das Kaufgeld in Betracht ziehen, so werden Sie sich fragen müssen: Wie kommt denn das Kaufgeld unter den übrigen Elementen des Kaufens und Verkaufens zustande? Nun, es kommt dadurch zustande, dass derjenige, welcher sich des Geldes bedient, dass der nicht nur damit, mit dem Geld, etwas gegeben hat, was einen unmittelbaren Austausch bewirkt, sondern was einen Austausch vermittelt, was sich in den Austausch hineinstellt. So dass alles dasjenige – wie ich schon auseinandergesetzt habe in diesen Tagen – Geld ist, was sich vermittelnd in den Austausch hineinstellt. Ich habe Ihnen gesagt, es könnten von diesem Gesichtspunkt aus Erbsen Geld sein. Wenn ich nicht bloß so viel Erbsen erwerbe, als ich selber aufessen kann, sondern Erbsen erwerbe, um sie dazu zu verwenden, wiederum einen Gebrauchsgegenstand für mich einzuhandeln, so verwandle ich einfach durch die Tätigkeit des Vermittelns dasjenige, was sonst durchaus ein Gebrauchsgegenstand sein kann, in Geld. Es ist sehr geistreich, was in dieser Beziehung Spengler sagt, der ja alle Dinge in einer unbrauchbaren Ideenrichtung verwertet, aber manches vollkommen richtige Aperçu hat, dass namentlich in einer gewissen Zeit der römischen Entwicklung, volkswirtschaftlich aufgefasst, Menschen zu Geld geworden sind, nämlich die Sklaven. Solange ich den Sklaven selber brauche, das heißt nur so viele Sklaven erwerbe als alter Römer, als ich in meiner Wirtschaft verwende, solange ist der Sklave natürlich Produktionsmittel; in dem Augenblick aber, wo der Sklave auch ausgeliehen wird, wo man, wie es in einer gewissen Zeit der Römerherrschaft der Fall war, ein solches Heer von Sklaven hatte, dass man sie ausleihen konnte, dass man sie zu allerlei nutzbringenden Dingen verwenden konnte, welche man also einhandeln konnte durch Sklaven, da wurde der Sklave zu Geld, so dass man sagen kann für jene Zeiten: Menschen wurden Geld. Das ist ein durchaus richtiges Aperçu bei Spengler. Daraus aber können wir entnehmen, wie das, was als Kaufgeld wirkt, sich herausbildet aus demjenigen, was sonst nur dem Tausch unterliegt. Und es wird sich darum handeln, dass dasjenige, was man dann als Geld verwendet, als Geld am brauchbarsten sein wird, wenn es nicht, ich möchte sagen, hin und her schillert zwischen Aufgegessenwerden und Weitergegebenwerden, wie es die Erbsen wären, wodurch im Zirkulationsprozess der Wert ja auch wesentlich schwanken würde, sondern wenn es – und dazu bedarf es eben dann einer gewissen, wenn auch stillschweigenden Übereinkunft derer, die sich des Geldes bedienen – etwas ist, was zu sonst nichts verbraucht wird als zum Tausch, zum Vermitteln. Das ist das Wesentliche, dass man es nur gebraucht zum Vermitteln, zum Tausch, also nicht zum Aufessen."],
+    ["6f186d06-a5a6-46b9-b4a9-fb89efad5003", "Nun sehen Sie aber, von diesem Kaufgeld unterscheidet sich ganz wesentlich dasjenige, was Leihgeld ist; denn bei dem Kaufgeld haben Sie keine anderen Gründe für seinen Wert, für seine Schätzung, also für seine Bewertung, keine andere Bewertungsnotwendigkeit als diese, wie viel Sie dafür bekommen. Und das ändert auch die Zeit nicht im Wesentlichen; denn Sie müssen, ob Sie heute sich ein Pfund Fleisch kaufen oder ob Sie sich in einiger Zeit ein Pfund Fleisch kaufen, das Pfund Fleisch nach seinem Konsumwert beurteilen; und es kann in Bezug auf das Pfund Fleisch wohl das Geld einen anderen Wert bekommen haben, aber für den essenden Menschen kann das Pfund Fleisch eigentlich einen anderen Wert im Verlauf der Zeit nicht bekommen. Nur ist es wesentlich, dass das Pfund Fleisch nur eine gewisse Zeitlang gegessen werden kann, dass es also nur innerhalb einer gewissen Zeit einen Wert haben kann, weil es verdirbt. Das gehört auch in das Volkswirtschaftliche hinein, dass alle Dinge, die nun wirkliche Gebrauchsgegenstände sind, eben verderben."],
+    ["4f24d5e1-41ac-4b5b-8465-9cdfe6da8e3f", "Wenn wir nun das Geld verwenden als ein Äquivalent im reinen Tausch, dann haben wir allerdings in dem Geld gegenüber den verderblichen Gegenständen einen unreellen Konkurrenten, einen richtigen unreellen Konkurrenten, weil das Geld eben unter gewöhnlichen Verhältnissen nicht zu verderben scheint – ich sage das ausdrücklich: nicht zu verderben scheint. Ja, da sehen wir, was in das Volkswirtschaftliche etwas Ungesundes hineinbringt, wenn man andere Verhältnisse in der Volkswirtschaft spielen lässt, als diejenigen sind, die in der Wirklichkeit spielen. Wir haben es auf der einen Seite mit solchen Einrichtungen zu tun, dass Geld unter allen Umständen seinen Zahlenwert hat, gleichgültig, wie es sonst in der sozialen Position drin steht – Geld hat seinen Zahlenwert und behält diesen Zahlenwert scheinbar. In Wirklichkeit behält es ihn aber nicht. Alle anderen Dinge sind ehrlich. Fleisch beginnt zu riechen in der Zeit, in der es eben nach seinen Qualitäten beginnen kann zu riechen; Geld tut das nicht, in welcher Qualität es auch auftritt. Geld tut es nicht offenbar. Und dennoch, wir müssen uns sagen: Wenn nun irgendein Artikel durch irgendwelche Umstände in einer bestimmten Zeit teurer geworden ist oder billiger geworden ist, da der Artikel in sich selber durch seine Qualitäten im Menschenleben denselben Wert behalten muss – er muss ihn durch die Konstellation behalten, indem er zur rechten Zeit verbraucht werden muss und Neues auftreten muss –, das Geld das aber nicht tut, so ist das Geld als solches, rein als Tauschmittel, dadurch ein unreeller Konkurrent, weil es nicht in irgendeiner Weise zur Erscheinung bringt, dass es eigentlich auch Veränderungen unterliegt. Wenn ich mir heute ein Pfund Fleisch für eine Summe Geldes kaufen muss und in vierzehn Tagen dasselbe Pfund Fleisch für eine andere Summe Geldes kaufen muss, so liegt es nicht an dem Pfund Fleisch, dass ich zum Beispiel das nächste Mal mehr Geld ausgeben muss, sondern es liegt am Geld. Es liegt lediglich am Geld. Und wenn das Geld dann noch dieselbe Zahl an sich trägt, so beginnt das Geld eigentlich zu lügen; denn es ist weniger wert geworden. Wenn ich mehr hergeben muss im Austausch für ein Pfund Fleisch, ist es weniger wert geworden. Das ist ja ganz selbstverständlich. Also ich bringe dadurch etwas in den Prozess hinein durch die Zirkulation des Geldes, das eigentlich volkswirtschaftlich gar nicht da ist. Volkswirtschaftlich verhält sich die Sache ganz anders. Volkswirtschaftlich verhält sie sich so, dass das Geld einfach durch den wirtschaftlichen Prozess selbst Veränderungen durchmacht."],
+    ["83c6ab72-dab8-4ed3-bb77-cc64d310ab41", "Und wir müssen nun die Gelegenheiten aufsuchen, wo das Geld Veränderungen durchmacht. Außer dem gewöhnlichen Kaufgeld haben wir das Leihgeld, das Leihgeld, das also jemand bekommt, um irgendeine Unternehmung zu entrieren, das für ihn kein Kaufgeld ist, sondern für ihn eben Unternehmergeld wird. Dieses Unternehmergeld, dieses Leihgeld hat einen wesentlich anderen Wert, eine wesentlich andere Eigenschaft. Es ist eigentlich im Grunde genommen dieses Leihgeld etwas ganz anderes als das Kaufgeld. Es bleibt nicht viel übrig, wenn Kaufgeld Leihgeld wird, als, sagen wir, dass Gold oder Silber oder Papier hineingetragen wird in das andere Lebensgebiet, Wert wird die Sache durch ganz andere Dinge. Denn es handelt sich ja jetzt, wenn das Leihgeld in Zirkulation kommt, darum, dass der Geist des Menschen eingreift, dass menschliches Denken eingreift, und durch dieses Eingreifen des menschlichen Denkens bekommt nun das Leihgeld seinen eigentlichen Wert. Es wäre viel wichtiger, auf die Banknote, die geliehen wird dem Mann, der etwas unternimmt, in dem Moment, wo er diese Banknote in Gebrauch überführt, darauf zu schreiben, ob der Mann ein Genie ist in wirtschaftlichen Dingen, oder ob er ein Idiot ist; denn von der Art und Weise, wie er sich damit verhält, hängt nun der Wert dieses Leihgeldes in der volkswirtschaftlichen Situation ab."]
+  ].map(function (p, i) { return { id: p[0], n: i + 1, text: p[1] }; });
+
+  // kind: comment | work_text (alter Kommentar aus work_texts, deprecated).
+  // from/to: zusammenhaengender Absatzbereich (from = to: ein Absatz), null = ganzer Vortrag.
+  // anchor (in der DB): head = erste 5 Lemmas von from, tail = letzte 5 von to. anchorStatus: ok | moved | lost
+  var comments = [
+    { id: "c1", kind: "comment", title: "Preis als Symptom", from: 1, to: 1,
+      text: "Der „offenbare Preis“ ist nur das Letzte. Was davor liegt, muss man anschauen: Lage von Käufer und Verkäufer, soziale Zusammenhänge.", date: "2026-12-02" },
+    { id: "c2", kind: "comment", title: "Geld altert nicht sichtbar", from: 5, to: 7,
+      text: "Kaufgeld vermittelt nur. Waren verderben, Geld scheint nicht zu verderben – deshalb „unreeller Konkurrent“. Zusammenhang zum alternden Geld in Vortrag 13 prüfen.", date: "2026-12-09" },
+    { id: "c3", kind: "comment", title: "Lykurg und die großen Münzen", from: 3, to: 3,
+      text: "Schönes Bild: Zwanzigmarkstücke so groß wie ein Tisch. Leichtes Aufbewahren als Anreiz zur Bereicherung.", date: "2026-12-10" },
+    { id: "c4", kind: "comment", title: "Leihgeld: Genie oder Idiot", from: 8, to: 8, anchorStatus: "lost",
+      text: "Der Wert des Leihgeldes hängt am Geist dessen, der es einsetzt.", date: "2026-12-14" },
+    { id: "w1", kind: "work_text", title: "Geldarten im Kurs", from: null, to: null,
+      text: "Alte Sammlung zu Kaufgeld, Leihgeld, Schenkgeld über mehrere Vorträge.", date: "2026-10-21" }
+  ];
+  var protocol = [
+    { date: "2026-12-09 21:14", para: 5, text: "Mit Philo die Erbsen- und Sklaven-Beispiele durchgesprochen: Geld ist, was sich vermittelnd in den Austausch stellt." },
+    { date: "2026-12-14 08:40", para: 8, text: "Offene Frage: Wie verhält sich Leihgeld zu Schenkgeld (Vortrag 13)?" }
+  ];
+
+  // ---------- Zustand ----------
+  var state = {
+    currentN: null,        // zuletzt geklickter Absatz (orange)
+    viewN: 1,              // oberster sichtbarer Absatz
+    selection: null,       // { text, n }
+    editing: null,         // { type: "comment", id } | { type: "protocol" }
+    baseline: null,        // Stand beim Öffnen oder nach Speichern
+    renaming: null,
+    confirmDelete: null,
+    client: localStorage.getItem("philoClient") || "claude"
+  };
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  var firstWords = function (t, k) { return t.split(/\s+/).slice(0, k || 4).join(" ") + " …"; };
+  var commentsFor = function (n) { return comments.filter(function (c) { return c.from != null && c.from <= n && n <= c.to; }); };
+  var rangeLabel = function (c) { return c.from === c.to ? c.from + "|" : c.from + "|–" + c.to + "|"; };
+  var fmtDate = function (s) { var p = s.split(" ")[0].split("-"); return p[2] + "." + p[1] + "." + p[0] + (s.indexOf(" ") > 0 ? " " + s.split(" ")[1] : ""); };
+
+  // ---------- Einstellungen (Logik wie reader.js) ----------
+  try {
+    var t0 = localStorage.getItem("readerTheme"); if (t0) d.setAttribute("data-theme", t0);
+    var s0 = localStorage.getItem("readerSize"); if (s0 && s0 !== "base") d.setAttribute("data-size", s0);
+  } catch (e) {}
+  function setTheme(t) { d.setAttribute("data-theme", t); try { localStorage.setItem("readerTheme", t); } catch (e) {} }
+  function setSize(s) { if (s === "base") d.removeAttribute("data-size"); else d.setAttribute("data-size", s); try { localStorage.setItem("readerSize", s); } catch (e) {} }
+  function getTheme() { return d.getAttribute("data-theme") || "default"; }
+  function getSize() { return d.getAttribute("data-size") || "base"; }
+
+  // ---------- K3/K4 Text rendern ----------
+  var main = $("#text");
+  PARAS.forEach(function (p) {
+    var el = document.createElement("p");
+    el.className = "book-paragraph";
+    el.id = p.id;
+    el.dataset.paragraphId = p.id;
+    el.dataset.n = p.n;
+    el.innerHTML = '<a class="p-num" href="#' + p.id + '">' + p.n + "|</a>" + esc(p.text);
+    main.appendChild(el);
+  });
+  function paraEl(n) { return main.querySelector('[data-n="' + n + '"]'); }
+
+  function renderMarks() {
+    main.querySelectorAll(".c-mark").forEach(function (m) { m.remove(); });
+    PARAS.forEach(function (p) {
+      var cs = commentsFor(p.n);
+      if (!cs.length) {
+        var add = document.createElement("button");
+        add.type = "button";
+        add.className = "c-mark c-add";
+        add.title = "Kommentar anlegen";
+        add.setAttribute("aria-label", "Kommentar anlegen");
+        add.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+        add.addEventListener("click", function (e) {
+          e.stopPropagation();
+          newComment(p.n);
+        });
+        paraEl(p.n).appendChild(add);
+        return;
+      }
+      var b = document.createElement("button");
+      b.className = "c-mark";
+      b.title = cs.length + (cs.length === 1 ? " Kommentar" : " Kommentare");
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>' + cs.length;
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        openSidebar(true);
+        showTab("list");
+        setCurrent(p.n);
+        var el = paraEl(p.n);
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - $("#header").offsetHeight - 16, behavior: "smooth" });
+      });
+      paraEl(p.n).appendChild(b);
+    });
+    $("#commentCount").textContent = comments.length;
+  }
+
+  function setCurrent(n) {
+    state.currentN = n;
+    main.querySelectorAll(".book-paragraph").forEach(function (el) { el.classList.toggle("is-current", +el.dataset.n === n); });
+    renderList();
+  }
+
+  main.addEventListener("click", function (e) {
+    var p = e.target.closest(".book-paragraph");
+    if (!p || e.target.closest("a, button")) return;
+    if (String(window.getSelection())) return; // Auswahl nicht als Klick werten
+    setCurrent(state.currentN === +p.dataset.n ? null : +p.dataset.n);
+  });
+  main.addEventListener("contextmenu", function (e) {
+    var p = e.target.closest(".book-paragraph");
+    if (!p) return;
+    e.preventDefault();
+    var sel = currentSelection();
+    if (!sel) setCurrent(+p.dataset.n);
+    openMenu(e.clientX, e.clientY, sel);
+  });
+
+  // oberster sichtbarer Absatz -> Markierung in der Seitenleiste
+  function updateView() {
+    var top = $("#header").offsetHeight + 8, best = 1;
+    for (var i = 0; i < PARAS.length; i++) {
+      var r = paraEl(PARAS[i].n).getBoundingClientRect();
+      if (r.bottom > top) { best = PARAS[i].n; break; }
+    }
+    if (best !== state.viewN) {
+      state.viewN = best;
+      alignList(best);
+    }
+  }
+  window.addEventListener("scroll", updateView, { passive: true });
+
+  // ---------- Textauswahl ----------
+  var selBtn = $("#selBtn");
+  function currentSelection() {
+    var s = window.getSelection();
+    var txt = String(s).trim();
+    if (!txt || !s.rangeCount) return null;
+    var paraOf = function (nd) {
+      var el = nd && (nd.nodeType === 1 ? nd : nd.parentElement);
+      var p = el && el.closest(".book-paragraph");
+      return p && main.contains(p) ? +p.dataset.n : null;
+    };
+    var a = paraOf(s.anchorNode), f = paraOf(s.focusNode);
+    if (a == null && f == null) return null;
+    if (a == null) a = f; if (f == null) f = a;
+    return { text: txt, n: Math.min(a, f), to: Math.max(a, f) };
+  }
+  document.addEventListener("selectionchange", function () {
+    var sel = currentSelection();
+    if (!sel) { selBtn.classList.remove("show"); return; }
+    var r = window.getSelection().getRangeAt(0).getBoundingClientRect();
+    selBtn.style.left = Math.min(window.innerWidth - 120, r.right + 6) + "px";
+    selBtn.style.top = Math.max($("#header").offsetHeight + 6, r.top - 36) + "px";
+    selBtn.classList.add("show");
+  });
+  selBtn.addEventListener("mousedown", function (e) { e.preventDefault(); }); // Auswahl behalten
+  selBtn.addEventListener("click", function () {
+    var r = selBtn.getBoundingClientRect();
+    openMenu(r.left, r.bottom + 4, currentSelection());
+  });
+
+  // ---------- K5 Kontextmenue ----------
+  var menu = $("#menu"), menuBtn = $("#menuBtn"), menuOpener = null;
+  function targetN() { return state.currentN || state.viewN || 1; }
+  function openMenu(x, y, sel) {
+    closeCardMenu();
+    state.selection = sel || null;
+    var n = sel ? sel.n : targetN();
+    var head = sel
+      ? 'Auswahl in ' + n + '|' + (sel.to > n ? "–" + sel.to + "|" : "") + ': <q>' + esc(sel.text.length > 70 ? sel.text.slice(0, 70) + " …" : sel.text) + "</q>"
+      : n + "| · " + esc(firstWords(PARAS[n - 1].text, 5));
+    var th = getTheme(), sz = getSize();
+    menu.innerHTML =
+      '<div class="menu-head">' + head + "</div>" +
+      item("ask", "✦", "Philo fragen") +
+      item("comment", "✎", sel ? "Kommentar zur Auswahl" : "Kommentar anlegen") +
+      item("protocol", "☰", "Protokoll") +
+      '<div class="menu-sep"></div><div class="menu-label">Einstellungen</div>' +
+      '<div class="menu-row"><span>Darstellung</span><span class="seg" role="radiogroup" aria-label="Darstellung">' +
+        seg("theme", "default", "Hell", th) + seg("theme", "dark", "Dunkel", th) + "</span></div>" +
+      '<div class="menu-row"><span>Schrift</span><span class="seg" role="radiogroup" aria-label="Schriftgröße">' +
+        seg("size", "base", "A", sz) + seg("size", "l", "A+", sz) + seg("size", "xl", "A++", sz) + "</span></div>" +
+      '<div class="menu-row"><span>Philo-Client</span><span class="seg" role="radiogroup" aria-label="Philo-Client">' +
+        seg("client", "claude", "claude.ai", state.client) + seg("client", "copy", "Kopieren", state.client) + "</span></div>";
+    menu.hidden = false;
+    var w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + "px";
+    menuBtn.setAttribute("aria-expanded", "true");
+    menuOpener = document.activeElement;
+    var f = menu.querySelector(".menu-item"); if (f) f.focus();
+  }
+  function item(act, ico, label, cls) {
+    return '<button class="menu-item ' + (cls || "") + '" role="menuitem" data-act="' + act + '"><span class="ico">' + ico + "</span>" + label + "</button>";
+  }
+  function seg(group, val, label, cur) {
+    return '<button role="radio" data-seg="' + group + '" data-val="' + val + '" aria-checked="' + (cur === val) + '">' + label + "</button>";
+  }
+  function closeMenu() {
+    if (menu.hidden) return;
+    menu.hidden = true; menuBtn.setAttribute("aria-expanded", "false");
+    if (menuOpener && menuOpener.focus) menuOpener.focus();
+  }
+  menuBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!menu.hidden) return closeMenu();
+    var r = menuBtn.getBoundingClientRect();
+    openMenu(r.right - 260, r.bottom + 6, null);
+  });
+  menu.addEventListener("click", function (e) {
+    var s = e.target.closest("[data-seg]");
+    if (s) {
+      if (s.dataset.seg === "theme") setTheme(s.dataset.val);
+      if (s.dataset.seg === "size") setSize(s.dataset.val);
+      if (s.dataset.seg === "client") { state.client = s.dataset.val; localStorage.setItem("philoClient", state.client); }
+      s.parentNode.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-checked", String(b === s)); });
+      return;
+    }
+    var it = e.target.closest("[data-act]");
+    if (!it) return;
+    var sel = state.selection, n = sel ? sel.n : targetN();
+    closeMenu();
+    if (it.dataset.act === "ask") handoff({ kind: "paragraph", n: n, marked: sel ? sel.text : null });
+    if (it.dataset.act === "comment") newComment(n, sel ? sel.text : "", sel ? sel.to : n);
+    if (it.dataset.act === "protocol") openEditor({ type: "protocol" });
+  });
+  menu.addEventListener("keydown", menuKeys);
+
+  function menuKeys(e) {
+    var m = e.currentTarget;
+    var items = Array.prototype.slice.call(m.querySelectorAll(".menu-item, [data-seg]"));
+    var i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  }
+
+  // ---------- K6 Seitenleiste ----------
+  var sidebar = $("#sidebar"), toggle = $("#sidebarToggle");
+  function openSidebar(open) {
+    document.body.classList.toggle("sidebar-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  }
+  toggle.addEventListener("click", function () { openSidebar(!document.body.classList.contains("sidebar-open")); });
+  $("#backdrop").addEventListener("click", function () { openSidebar(false); });
+
+  function showTab(which) {
+    var list = which === "list";
+    $("#tab-list").setAttribute("aria-selected", String(list));
+    $("#tab-edit").setAttribute("aria-selected", String(!list));
+    $("#panel-list").hidden = !list;
+    $("#panel-edit").hidden = list;
+  }
+  $("#tab-list").addEventListener("click", function () { showTab("list"); });
+  $("#tab-edit").addEventListener("click", function (e) {
+    if (e.target.id === "closeEdit") { closeEditor(); return; }
+    showTab("edit");
+  });
+  $(".tabs").addEventListener("keydown", function (e) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    var tabs = Array.prototype.filter.call(document.querySelectorAll(".tab"), function (t) { return !t.hidden; });
+    var i = tabs.indexOf(document.activeElement); if (i < 0) return;
+    var nx = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    nx.focus(); nx.click();
+  });
+
+  function renderList() {
+    var panel = $("#panel-list");
+    var html = "";
+    var whole = comments.filter(function (c) { return c.from == null; });
+    var withText = PARAS.filter(function (p) { return commentsFor(p.n).length; });
+    if (whole.length) {
+      html += '<div class="group-label">Ganzer Vortrag</div>';
+      whole.forEach(function (c) { html += card(c, null); });
+      if (withText.length) html += '<div class="group-label">Absätze</div>';
+    }
+    withText.forEach(function (p) {
+      var cls = "p-row" + (p.n === state.currentN ? " is-current" : "");
+      html += '<button class="' + cls + '" data-n="' + p.n + '" title="Zu Absatz ' + p.n + '"><span class="n">' + p.n + '|</span><span class="w">' + esc(firstWords(p.text)) + "</span></button>";
+      commentsFor(p.n).forEach(function (c) { html += card(c, p.n); });
+    });
+    panel.innerHTML = html;
+    alignList(state.viewN);
+  }
+  function card(c, n) {
+    var open = state.editing && state.editing.type === "comment" && state.editing.id === c.id;
+    var titleHtml = state.renaming === c.id + ":" + n
+      ? '<input class="rename" value="' + esc(c.title) + '" aria-label="Neuer Titel">'
+      : '<div class="card-title">' + esc(c.title) + "</div>";
+    var confirm = state.confirmDelete === c.id + ":" + n
+      ? '<div class="confirm">Wirklich löschen?<button class="btn danger" data-del="yes">Löschen</button><button class="btn" data-del="no">Abbrechen</button></div>'
+      : "";
+    return '<div class="card' + (c.kind === "work_text" ? " deprecated" : "") + (open ? " is-open" : "") +
+      '" data-id="' + c.id + '" data-n="' + (n || "") + '" tabindex="0">' +
+      titleHtml +
+      '<div class="card-text">' + esc(c.text) + "</div>" +
+      '<div class="card-meta"><span>' + fmtDate(c.date) + "</span>" +
+        (c.kind === "work_text" ? '<span class="tag">Kommentar (alt)</span>' : "") +
+        (c.from != null && c.from !== c.to ? '<span class="also">' + rangeLabel(c) + "</span>" : "") +
+        (c.anchorStatus === "lost" ? '<span class="tag lost" title="Der Absatz wurde neu geschnitten und nicht wiedergefunden.">Absatzbezug prüfen</span>' : "") +
+      "</div>" + confirm +
+      '<button class="icon-btn hamb" aria-haspopup="menu" aria-label="Menü zu „' + esc(c.title) + '“">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>' +
+      "</div>";
+  }
+
+  $("#panel-list").addEventListener("click", function (e) {
+    var row = e.target.closest(".p-row");
+    if (row) { jumpTo(+row.dataset.n); return; }
+    var cardEl = e.target.closest(".card");
+    if (!cardEl) return;
+    var id = cardEl.dataset.id, n = cardEl.dataset.n ? +cardEl.dataset.n : null;
+    if (e.target.closest(".hamb")) { e.stopPropagation(); openCardMenu(e.target.closest(".hamb"), id, n); return; }
+    if (e.target.closest("[data-del]")) {
+      if (e.target.closest("[data-del]").dataset.del === "yes") {
+        comments = comments.filter(function (c) { return c.id !== id; });
+        if (state.editing && state.editing.id === id) closeEditor();
+        toast("Kommentar gelöscht.");
+      }
+      state.confirmDelete = null; renderAll(); return;
+    }
+    if (e.target.closest("input.rename")) return;
+    openEditor({ type: "comment", id: id });
+  });
+  $("#panel-list").addEventListener("keydown", function (e) {
+    if (e.target.matches("input.rename")) {
+      if (e.key === "Enter") { finishRename(e.target.value); }
+      if (e.key === "Escape") { e.stopPropagation(); state.renaming = null; renderList(); }
+      return;
+    }
+    if (e.key === "Enter" && e.target.classList.contains("card")) openEditor({ type: "comment", id: e.target.dataset.id });
+  });
+  $("#panel-list").addEventListener("focusout", function (e) {
+    if (e.target.matches("input.rename")) finishRename(e.target.value);
+  });
+  function finishRename(v) {
+    if (!state.renaming) return;
+    var id = state.renaming.split(":")[0];
+    var c = comments.find(function (x) { return x.id === id; });
+    if (c && v.trim()) c.title = v.trim();
+    state.renaming = null; renderAll();
+  }
+
+  function jumpTo(n) {
+    setCurrent(n);
+    var el = paraEl(n);
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - $("#header").offsetHeight - 16, behavior: "smooth" });
+    if (window.innerWidth < 1100) openSidebar(false);
+  }
+  // Seitenleiste hat keinen eigenen Scrollbalken. Ihre Lage folgt dem Text:
+  // der Absatz am oberen Rand der Lesespalte steht oben in der Liste.
+  function alignList(n) {
+    var panel = $("#panel-list");
+    if (!panel || panel.hidden) return;
+    var rows = panel.querySelectorAll(".p-row");
+    var anchor = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (+rows[i].dataset.n <= n) anchor = rows[i];
+      else break;
+    }
+    for (var j = 0; j < rows.length; j++) rows[j].classList.toggle("in-view", rows[j] === anchor);
+    if (!anchor || (+anchor.dataset.n <= 1 && n <= 1)) { panel.scrollTop = 0; return; }
+    panel.scrollTop = anchor.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop;
+  }
+  $(".sidebar").addEventListener("wheel", function (e) {
+    if ($("#panel-list").hidden) return;
+    e.preventDefault();
+    var dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 16;
+    else if (e.deltaMode === 2) dy *= window.innerHeight;
+    window.scrollBy(0, dy);
+  }, { passive: false });
+
+  // Kommentar-Menue (Hamburger)
+  var cardMenu = $("#cardMenu"), cardCtx = null, cardOpener = null;
+  function openCardMenu(btn, id, n) {
+    closeMenu();
+    cardCtx = { id: id, n: n }; cardOpener = btn;
+    var c = comments.find(function (x) { return x.id === id; });
+    cardMenu.innerHTML =
+      '<div class="menu-head">' + esc(c.title) + "</div>" +
+      item("rename", "✎", "Kommentar umbenennen") +
+      item("philo", "✦", "Mit Philo bearbeiten") +
+      '<div class="menu-sep"></div>' +
+      item("delete", "🗑", "Löschen", "danger");
+    cardMenu.hidden = false;
+    var r = btn.getBoundingClientRect();
+    cardMenu.style.left = Math.min(r.left, window.innerWidth - cardMenu.offsetWidth - 8) + "px";
+    cardMenu.style.top = Math.min(r.bottom + 4, window.innerHeight - cardMenu.offsetHeight - 8) + "px";
+    btn.setAttribute("aria-expanded", "true");
+    cardMenu.querySelector(".menu-item").focus();
+  }
+  function closeCardMenu() {
+    if (cardMenu.hidden) return;
+    cardMenu.hidden = true;
+    if (cardOpener) { cardOpener.setAttribute("aria-expanded", "false"); }
+  }
+  cardMenu.addEventListener("keydown", menuKeys);
+  cardMenu.addEventListener("click", function (e) {
+    var it = e.target.closest("[data-act]"); if (!it) return;
+    var key = cardCtx.id + ":" + cardCtx.n;
+    closeCardMenu();
+    if (it.dataset.act === "rename") {
+      state.renaming = key; renderList();
+      var inp = $("#panel-list input.rename"); inp.focus(); inp.select();
+    }
+    if (it.dataset.act === "philo") handoff({ kind: "comment", id: cardCtx.id });
+    if (it.dataset.act === "delete") {
+      state.confirmDelete = key; renderList();
+      var b = $('#panel-list [data-del="no"]'); if (b) b.focus();
+    }
+  });
+
+  // ---------- Bearbeiten-Tab ----------
+  function newComment(n, quote, to) {
+    to = Math.max(n, to || n);
+    var c = { id: "c" + Date.now(), kind: "comment", title: "Neuer Kommentar zu " + (to > n ? n + "|–" + to + "|" : n + "|"), from: n, to: to,
+      text: quote ? "„" + quote + "“\n\n" : "", date: new Date().toISOString().slice(0, 10) };
+    comments.push(c);
+    openEditor({ type: "comment", id: c.id });
+    renderMarks();
+    setTimeout(function () { var t = $("#panel-edit textarea"); if (t) { t.focus(); t.selectionStart = t.value.length; } }, 50);
+  }
+  function openEditor(what) {
+    state.editing = what;
+    if (what.type === "comment") {
+      var opened = comments.find(function (x) { return x.id === what.id; });
+      state.baseline = opened ? { id: opened.id, title: opened.title, text: opened.text, from: opened.from, to: opened.to } : null;
+    } else state.baseline = null;
+    $("#tab-edit").hidden = false;
+    openSidebar(true);
+    showTab("edit");
+    renderEditor();
+    renderList();
+  }
+  function closeEditor() {
+    state.editing = null;
+    state.baseline = null;
+    $("#tab-edit").hidden = true;
+    showTab("list");
+    renderList();
+  }
+  function renderEditor() {
+    var ed = $("#panel-edit"), w = state.editing;
+    if (!w) { ed.innerHTML = '<div class="empty">Nichts geöffnet.</div>'; return; }
+    if (w.type === "protocol") {
+      ed.innerHTML = '<div class="editor">' +
+        '<div class="context">Protokoll · ' + esc(ZITIER) + "</div>" +
+        protocol.map(function (p) {
+          return '<div class="proto-entry"><div class="d">' + fmtDate(p.date) + "</div>" +
+            '<div class="t">' + esc(p.text) + "</div>" +
+            (p.para ? '<span class="ref" data-jump="' + p.para + '">' + p.para + "| · " + esc(firstWords(PARAS[p.para - 1].text)) + "</span>" : "") + "</div>";
+        }).join("") +
+        '<label for="protoNew">Eintrag anhängen</label>' +
+        '<textarea id="protoNew" style="min-height:6rem" placeholder="Notiz zum Vortrag …"></textarea>' +
+        '<div class="actions"><button class="btn" data-ed="close">Schließen</button><button class="btn primary" data-ed="append">Anhängen</button></div>' +
+        "</div>";
+      return;
+    }
+    var c = comments.find(function (x) { return x.id === w.id; });
+    if (!c) { closeEditor(); return; }
+    ed.innerHTML = '<div class="editor">' +
+      (c.kind === "work_text" ? '<div class="context">Kommentar (alt) · wird beim Umbau zu <code>comments</code> übernommen</div>' : "") +
+      '<input type="text" id="edTitle" aria-label="Titel" value="' + esc(c.title) + '">' +
+      rangeEditor(c) +
+      mdToolbar() +
+      '<textarea id="edText" aria-label="Text">' + esc(c.text) + "</textarea>" +
+      '<div class="actions"><button class="btn" data-ed="philo">✦ Mit Philo</button><span style="flex:1"></span><button class="btn" data-ed="close">Schließen</button><button class="btn primary" data-ed="save" disabled>Speichern</button></div>' +
+      "</div>";
+    paintSaveState();
+  }
+  // Absatz: immer zusammenhaengend. Ein Absatz [+] oder Von/Bis [−].
+  function paraOptions(min, sel) {
+    return PARAS.filter(function (p) { return p.n >= min; }).map(function (p) {
+      return '<option value="' + p.n + '"' + (p.n === sel ? " selected" : "") + ">" + p.n + "| " + esc(firstWords(p.text, 4)) + "</option>";
+    }).join("");
+  }
+  function mdToolbar() {
+    function b(tag, label, inner) {
+      return "<" + tag + '><button type="button" aria-label="' + label + '">' + inner + "</button></" + tag + ">";
+    }
+    return '<markdown-toolbar for="edText" aria-label="Markdown">' +
+      b("md-bold", "Fett", "<strong>B</strong>") +
+      b("md-italic", "Kursiv", "<em>I</em>") +
+      b("md-quote", "Zitat", "„") +
+      b("md-unordered-list", "Liste", "•") +
+      b("md-link", "Link", "↗") +
+      "</markdown-toolbar>";
+  }
+  function rangeEditor(c) {
+    if (c.from == null) {
+      return '<label>Absatz</label><div class="range-none"><span class="context">ganzer Vortrag</span>' +
+        '<button class="btn" data-range="attach">Absatz zuordnen</button></div>';
+    }
+    var last = PARAS[PARAS.length - 1].n;
+    if (c.from === c.to) {
+      return '<div class="range"><div class="range-follow">' +
+        '<select id="rgFrom" data-range-f="from" aria-label="Absatz">' + paraOptions(1, c.from) + "</select>" +
+        '<button class="pm" data-range="plus" title="Bis Absatz hinzufügen" aria-label="Bis Absatz hinzufügen"' + (c.from >= last ? " disabled" : "") + ">+</button>" +
+        "</div></div>";
+    }
+    return '<div class="range">' +
+      '<select id="rgFrom" data-range-f="from" aria-label="Von Absatz">' + paraOptions(1, c.from) + "</select>" +
+      '<div class="range-follow"><span class="range-to">bis</span>' +
+      '<select id="rgTo" data-range-f="to" aria-label="Bis Absatz">' + paraOptions(c.from, c.to) + "</select>" +
+      '<button class="pm" data-range="minus" title="Nur ein Absatz" aria-label="Bis Absatz entfernen">−</button></div>' +
+      "</div>";
+  }
+  function editingComment() {
+    return state.editing && state.editing.type === "comment" && comments.find(function (x) { return x.id === state.editing.id; });
+  }
+  $("#panel-edit").addEventListener("click", function (e) {
+    var j = e.target.closest("[data-jump]"); if (j) { jumpTo(+j.dataset.jump); return; }
+    var c = editingComment();
+    var rg = e.target.closest("[data-range]");
+    if (rg && c) {
+      syncDraft(c);
+      var last = PARAS[PARAS.length - 1].n;
+      if (rg.dataset.range === "plus") c.to = Math.min(c.from + 1, last);
+      if (rg.dataset.range === "minus") c.to = c.from;
+      if (rg.dataset.range === "attach") { c.from = c.to = targetN(); }
+      c.anchorStatus = "ok";
+      renderAll();
+      var focus = $(rg.dataset.range === "plus" ? "#rgTo" : "#rgFrom"); if (focus) focus.focus();
+      return;
+    }
+    var b = e.target.closest("[data-ed]"); if (!b) return;
+    var act = b.dataset.ed;
+    if (act === "close") closeEditor();
+    if (act === "save" && c && commentDirty(c)) {
+      syncDraft(c);
+      state.baseline = { id: c.id, title: c.title, text: c.text, from: c.from, to: c.to };
+      renderAll();
+      toast("Gespeichert.");
+    }
+    if (act === "philo" && c && !commentDirty(c)) handoff({ kind: "comment", id: c.id });
+    if (act === "append") {
+      var v = $("#protoNew").value.trim(); if (!v) return;
+      var now = new Date();
+      protocol.push({ date: now.toISOString().slice(0, 10) + " " + now.toTimeString().slice(0, 5), para: state.currentN, text: v });
+      renderEditor(); toast("Eintrag angehängt.");
+    }
+  });
+  $("#panel-edit").addEventListener("change", function (e) {
+    var f = e.target.dataset.rangeF; if (!f) return;
+    var c = editingComment(); if (!c) return;
+    syncDraft(c);
+    var v = +e.target.value, single = c.from === c.to;
+    if (f === "from") { c.from = v; if (single || c.to < v) c.to = v; }   // Bis zieht mit
+    if (f === "to") c.to = Math.max(v, c.from);                           // Bis = Von -> ein Absatz
+    c.anchorStatus = "ok";
+    renderAll();
+    var again = $(f === "from" ? "#rgFrom" : "#rgTo") || $("#rgFrom"); if (again) again.focus();
+  });
+  $("#panel-edit").addEventListener("input", function (e) {
+    if (e.target.id === "edTitle" || e.target.id === "edText") paintSaveState();
+  });
+  function commentDirty(c) {
+    var b = state.baseline;
+    if (!b || b.id !== c.id) return false;
+    var t = $("#edTitle"), x = $("#edText");
+    var title = t ? t.value.trim() : c.title;
+    var text = x ? x.value : c.text;
+    return title !== b.title || text !== b.text || c.from !== b.from || c.to !== b.to;
+  }
+  function paintSaveState() {
+    var c = editingComment(); if (!c) return;
+    var dirty = commentDirty(c);
+    var save = $('#panel-edit [data-ed="save"]');
+    var philo = $('#panel-edit [data-ed="philo"]');
+    if (save) save.disabled = !dirty;
+    if (philo) philo.disabled = dirty;
+  }
+  function syncDraft(c) {
+    var t = $("#edTitle"), x = $("#edText");
+    if (t && t.value.trim()) c.title = t.value.trim();
+    if (x) c.text = x.value;
+  }
+
+  // ---------- K7 Philo-Uebergabe ----------
+  function handoff(opts) {
+    // Im echten Client: POST /handoffs -> { id }. Hier eine erfundene ID.
+    var id = Array.from({ length: 5 }, function () { return "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]; }).join("");
+    var prompt;
+    if (opts.kind === "comment") {
+      var c = comments.find(function (x) { return x.id === opts.id; });
+      prompt = "Philo, lass uns meinen Kommentar „" + c.title + "“ zu " + ZITIER + " bearbeiten. Handoff: " + id;
+    } else {
+      prompt = "Philo, ich lese " + ZITIER + ", Abs. " + opts.n + (opts.marked ? " und habe eine Stelle markiert" : "") + ". Handoff: " + id;
+    }
+    var payload = { id: id, source_id: SOURCE_ID, segment_index: SEGMENT_INDEX,
+      paragraph_id: opts.n ? PARAS[opts.n - 1].id : null, marked_text: opts.marked || null, comment_id: opts.id || null };
+    console.log("[prototype] handoff payload", payload);
+    if (state.client === "copy") {
+      (navigator.clipboard ? navigator.clipboard.writeText(prompt) : Promise.reject()).then(
+        function () { toast("Prompt kopiert – in den MCP-Client einfügen.", prompt); },
+        function () { toast("Kopieren nicht möglich – Prompt:", prompt); });
+      return;
+    }
+    var url = "https://claude.ai/new?q=" + encodeURIComponent(prompt);
+    toast('Übergabe an claude.ai · <a href="' + esc(url) + '" target="_blank" rel="noopener">öffnen</a>', url, true);
+  }
+
+  // ---------- Toast ----------
+  var toastEl = $("#toast"), toastTimer;
+  function toast(msg, detail, html) {
+    toastEl.innerHTML = '<div class="row"><span>' + (html ? msg : esc(msg)) + '</span><button aria-label="Schließen">×</button></div>' +
+      (detail ? "<code>" + esc(detail) + "</code>" : "");
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, detail ? 9000 : 2500);
+  }
+  toastEl.addEventListener("click", function (e) { if (e.target.closest("button")) toastEl.classList.remove("show"); });
+
+  // ---------- Global ----------
+  document.addEventListener("click", function (e) {
+    if (!menu.hidden && !menu.contains(e.target) && e.target !== selBtn) closeMenu();
+    if (!cardMenu.hidden && !cardMenu.contains(e.target)) closeCardMenu();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (!menu.hidden) return closeMenu();
+    if (!cardMenu.hidden) { closeCardMenu(); if (cardOpener) cardOpener.focus(); return; }
+    if (state.confirmDelete) { state.confirmDelete = null; renderList(); return; }
+    if (document.body.classList.contains("sidebar-open") && window.innerWidth < 1100) openSidebar(false);
+  });
+  document.querySelectorAll("[data-nav]").forEach(function (a) {
+    a.addEventListener("click", function (e) { e.preventDefault(); toast(a.title + " (im Prototyp nicht geladen)"); });
+  });
+
+  function renderAll() { renderMarks(); renderList(); if (state.editing) renderEditor(); }
+  renderAll();
+  updateView();
+  if (window.innerWidth >= 1100) openSidebar(true);
+})();
+</script>
+</body>
+</html>
