@@ -34,7 +34,7 @@ _COMMENT_COLS = """
     c.from_paragraph_id::text AS from_paragraph_id, c.to_paragraph_id::text AS to_paragraph_id,
     pf.paragraph_number AS from_paragraph_number, pt.paragraph_number AS to_paragraph_number,
     c.anchor_status, c.quote, c.conversation_url, c.created_by,
-    c.created_at, c.updated_at, c.legacy_note_id
+    c.created_at, c.updated_at
 """
 _COMMENT_FROM = """
     FROM rag_comments c

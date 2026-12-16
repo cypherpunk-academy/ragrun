@@ -1,7 +1,8 @@
 """Comments, bookmarks, protocol entries and handoffs owned by ragrun.
 
 Plan suche-lesen-web §4: the Expo app (ragapp) is discontinued; MCP and the
-web frontend read and write these tables through ragrun only.
+web frontend read and write these tables through ragrun only. Old app data
+(app_notes, app_bookmarks, protocols) is not taken over.
 
 - rag_comments: comments and bookmarks, contiguous paragraph range
   (from/to paragraph) with a lemma anchor (head of the first, tail of the
@@ -55,7 +56,6 @@ def upgrade() -> None:
           created_at         timestamptz NOT NULL DEFAULT now(),
           updated_at         timestamptz NOT NULL DEFAULT now(),
           deleted_at         timestamptz,
-          legacy_note_id     text UNIQUE,
           CONSTRAINT rag_comments_range_both
             CHECK ((from_paragraph_id IS NULL) = (to_paragraph_id IS NULL)),
           CONSTRAINT rag_comments_range_anchor
@@ -113,7 +113,6 @@ def upgrade() -> None:
           anchor_status      text NOT NULL DEFAULT 'ok',
           conversation_url   text,
           created_at         timestamptz NOT NULL DEFAULT now(),
-          legacy_entry_id    uuid UNIQUE,
           CONSTRAINT rag_protocol_entries_range_both
             CHECK ((from_paragraph_id IS NULL) = (to_paragraph_id IS NULL)),
           CONSTRAINT rag_protocol_entries_range_anchor

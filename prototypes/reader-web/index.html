@@ -240,8 +240,6 @@ body.sidebar-open .sidebar { transform: none; }
 .card-meta { margin-top: 0.4rem; font: 0.78rem var(--header-font-family); color: var(--p-num-color); display: flex; gap: 0.55rem; flex-wrap: wrap; }
 .card-meta .also { color: var(--accent); }
 .card .hamb { position: absolute; top: 0.35rem; right: 0.3rem; min-width: 1.8rem; height: 1.8rem; }
-.card.deprecated { opacity: 0.62; background: var(--surface-2); }
-.card.deprecated .tag { font-size: 0.68rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
 .card input.rename {
   width: 100%; box-sizing: border-box; font: 500 1.05rem var(--font-family); color: var(--foreground);
   background: var(--surface-2); border: 1px solid var(--accent); border-radius: 5px; padding: 0.15rem 0.35rem;
@@ -320,7 +318,7 @@ html[data-theme="dark"] .range select {
 .range-follow select { flex: 1; min-width: 0; }
 .range-to { flex: none; font: 0.95rem var(--header-font-family); color: var(--p-num-color); }
 .range-none { display: flex; gap: 0.7rem; align-items: center; }
-.card.deprecated .tag, .card .tag.lost { font-size: 0.68rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
+.card .tag.lost { font-size: 0.68rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; }
 .card .tag.lost { color: #b3261e; border-color: color-mix(in srgb, #b3261e 45%, transparent); }
 html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
 .editor .actions { display: flex; gap: 0.35rem; align-items: center; justify-content: flex-end; margin-top: 0.2rem; }
@@ -430,7 +428,7 @@ html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
     ["83c6ab72-dab8-4ed3-bb77-cc64d310ab41", "Und wir müssen nun die Gelegenheiten aufsuchen, wo das Geld Veränderungen durchmacht. Außer dem gewöhnlichen Kaufgeld haben wir das Leihgeld, das Leihgeld, das also jemand bekommt, um irgendeine Unternehmung zu entrieren, das für ihn kein Kaufgeld ist, sondern für ihn eben Unternehmergeld wird. Dieses Unternehmergeld, dieses Leihgeld hat einen wesentlich anderen Wert, eine wesentlich andere Eigenschaft. Es ist eigentlich im Grunde genommen dieses Leihgeld etwas ganz anderes als das Kaufgeld. Es bleibt nicht viel übrig, wenn Kaufgeld Leihgeld wird, als, sagen wir, dass Gold oder Silber oder Papier hineingetragen wird in das andere Lebensgebiet, Wert wird die Sache durch ganz andere Dinge. Denn es handelt sich ja jetzt, wenn das Leihgeld in Zirkulation kommt, darum, dass der Geist des Menschen eingreift, dass menschliches Denken eingreift, und durch dieses Eingreifen des menschlichen Denkens bekommt nun das Leihgeld seinen eigentlichen Wert. Es wäre viel wichtiger, auf die Banknote, die geliehen wird dem Mann, der etwas unternimmt, in dem Moment, wo er diese Banknote in Gebrauch überführt, darauf zu schreiben, ob der Mann ein Genie ist in wirtschaftlichen Dingen, oder ob er ein Idiot ist; denn von der Art und Weise, wie er sich damit verhält, hängt nun der Wert dieses Leihgeldes in der volkswirtschaftlichen Situation ab."]
   ].map(function (p, i) { return { id: p[0], n: i + 1, text: p[1] }; });
 
-  // kind: comment | work_text (alter Kommentar aus work_texts, deprecated).
+  // kind: comment (Lesezeichen sind kind=bookmark und erscheinen hier nicht).
   // from/to: zusammenhaengender Absatzbereich (from = to: ein Absatz), null = ganzer Vortrag.
   // anchor (in der DB): head = erste 5 Lemmas von from, tail = letzte 5 von to. anchorStatus: ok | moved | lost
   var comments = [
@@ -442,8 +440,8 @@ html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
       text: "Schönes Bild: Zwanzigmarkstücke so groß wie ein Tisch. Leichtes Aufbewahren als Anreiz zur Bereicherung.", date: "2026-12-10" },
     { id: "c4", kind: "comment", title: "Leihgeld: Genie oder Idiot", from: 8, to: 8, anchorStatus: "lost",
       text: "Der Wert des Leihgeldes hängt am Geist dessen, der es einsetzt.", date: "2026-12-14" },
-    { id: "w1", kind: "work_text", title: "Geldarten im Kurs", from: null, to: null,
-      text: "Alte Sammlung zu Kaufgeld, Leihgeld, Schenkgeld über mehrere Vorträge.", date: "2026-10-21" }
+    { id: "w1", kind: "comment", title: "Geldarten im Kurs", from: null, to: null,
+      text: "Kaufgeld, Leihgeld, Schenkgeld: wie die drei Geldarten im ganzen Vortrag zusammenhängen.", date: "2026-12-15" }
   ];
   var protocol = [
     { date: "2026-12-09 21:14", para: 5, text: "Mit Philo die Erbsen- und Sklaven-Beispiele durchgesprochen: Geld ist, was sich vermittelnd in den Austausch stellt." },
@@ -721,12 +719,11 @@ html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
     var confirm = state.confirmDelete === c.id + ":" + n
       ? '<div class="confirm">Wirklich löschen?<button class="btn danger" data-del="yes">Löschen</button><button class="btn" data-del="no">Abbrechen</button></div>'
       : "";
-    return '<div class="card' + (c.kind === "work_text" ? " deprecated" : "") + (open ? " is-open" : "") +
+    return '<div class="card' + (open ? " is-open" : "") +
       '" data-id="' + c.id + '" data-n="' + (n || "") + '" tabindex="0">' +
       titleHtml +
       '<div class="card-text">' + esc(c.text) + "</div>" +
       '<div class="card-meta"><span>' + fmtDate(c.date) + "</span>" +
-        (c.kind === "work_text" ? '<span class="tag">Kommentar (alt)</span>' : "") +
         (c.from != null && c.from !== c.to ? '<span class="also">' + rangeLabel(c) + "</span>" : "") +
         (c.anchorStatus === "lost" ? '<span class="tag lost" title="Der Absatz wurde neu geschnitten und nicht wiedergefunden.">Absatzbezug prüfen</span>' : "") +
       "</div>" + confirm +
@@ -891,7 +888,6 @@ html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
     var c = comments.find(function (x) { return x.id === w.id; });
     if (!c) { closeEditor(); return; }
     ed.innerHTML = '<div class="editor">' +
-      (c.kind === "work_text" ? '<div class="context">Kommentar (alt) · wird beim Umbau zu <code>comments</code> übernommen</div>' : "") +
       '<input type="text" id="edTitle" aria-label="Titel" value="' + esc(c.title) + '">' +
       rangeEditor(c) +
       mdToolbar() +
