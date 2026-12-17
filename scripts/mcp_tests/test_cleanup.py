@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Remove [TEST] MCP fixture data for Anton Testo and Antonia Testa.
 
-Deletes app_notes, protocol_entries, empty protocols, and handoffs that are
+Deletes rag_comments, rag_protocol_entries and rag_handoffs rows that are
 tagged with the [TEST] prefix (title, content, marked_text, or user_question).
 Rows tagged [FIXTURE] are left alone.
 
@@ -53,7 +53,7 @@ def main() -> None:
             text(
                 """
                 WITH deleted AS (
-                  DELETE FROM app_notes
+                  DELETE FROM rag_comments
                   WHERE user_id IN (CAST(:a AS uuid), CAST(:b AS uuid))
                     AND deleted_at IS NULL
                     AND (
@@ -72,28 +72,9 @@ def main() -> None:
             text(
                 """
                 WITH deleted AS (
-                  DELETE FROM protocol_entries pe
-                  USING protocols p
-                  WHERE pe.protocol_id = p.id
-                    AND p.user_id IN (CAST(:a AS uuid), CAST(:b AS uuid))
+                  DELETE FROM rag_protocol_entries pe
+                  WHERE pe.user_id IN (CAST(:a AS uuid), CAST(:b AS uuid))
                     AND pe.content LIKE '[TEST]%'
-                  RETURNING 1
-                )
-                SELECT count(*) FROM deleted
-                """
-            ),
-            {"a": uid_a, "b": uid_b},
-        ).scalar()
-
-        n_protocols = conn.execute(
-            text(
-                """
-                WITH deleted AS (
-                  DELETE FROM protocols p
-                  WHERE p.user_id IN (CAST(:a AS uuid), CAST(:b AS uuid))
-                    AND NOT EXISTS (
-                      SELECT 1 FROM protocol_entries pe WHERE pe.protocol_id = p.id
-                    )
                   RETURNING 1
                 )
                 SELECT count(*) FROM deleted
@@ -106,7 +87,7 @@ def main() -> None:
             text(
                 """
                 WITH deleted AS (
-                  DELETE FROM handoffs
+                  DELETE FROM rag_handoffs
                   WHERE user_id IN (CAST(:a AS uuid), CAST(:b AS uuid))
                     AND (
                       COALESCE(marked_text, '') LIKE '[TEST]%'
@@ -120,11 +101,10 @@ def main() -> None:
             {"a": uid_a, "b": uid_b},
         ).scalar()
 
-    print(f"deleted app_notes: {n_notes}")
-    print(f"deleted protocol_entries: {n_entries}")
-    print(f"deleted empty protocols: {n_protocols}")
+    print(f"deleted rag_comments: {n_notes}")
+    print(f"deleted rag_protocol_entries: {n_entries}")
     print(f"deleted handoffs: {n_handoffs}")
-    print(f"total: {n_notes + n_entries + n_protocols + n_handoffs}")
+    print(f"total: {n_notes + n_entries + n_handoffs}")
 
 
 if __name__ == "__main__":
