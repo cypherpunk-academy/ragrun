@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "build:staging": "VITE_API_BASE=https://staging.ragxxx.com tsc -p tsconfig.json && VITE_API_BASE=https://staging.ragxxx.com vite build --outDir dist-staging",
-    "deploy:staging": "npm run build:staging && wrangler deploy --env staging"
+    "deploy:staging": "npm run build:staging && wrangler deploy --env staging",
+    "build:production": "VITE_API_BASE=https://api.ragxxx.com tsc -p tsconfig.json && VITE_API_BASE=https://api.ragxxx.com vite build --outDir dist-production",
+    "deploy:production": "npm run build:production && wrangler deploy --env production"
   },
   "dependencies": {
     "@github/markdown-toolbar-element": "^2.2.3",
