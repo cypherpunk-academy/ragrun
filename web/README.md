@@ -38,10 +38,11 @@ Statisch auf Cloudflare (Workers mit statischen Dateien, SPA-Modus), Konfigurati
 ```bash
 npx wrangler login              # einmal
 npm run deploy:staging          # baut gegen https://staging.ragxxx.com, -> https://lesen-staging.ragxxx.com
+npm run deploy:production       # baut gegen https://api.ragxxx.com, -> https://lesen.ragxxx.com
 ```
 
 Auf dem Server (Railway) gehören dazu `RAGRUN_WEB_APP_BASE_URL` und `RAGRUN_CORS_ORIGINS`
-mit der Adresse der Web-App.
+mit der Adresse der Web-App. Staging: `https://lesen-staging.ragxxx.com`. Production: `https://lesen.ragxxx.com`.
 
 ## Prüfen
 
