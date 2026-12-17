@@ -149,7 +149,8 @@ def test_tunnel_rejects_missing_access_token(http: httpx.Client) -> None:
 
 
 def test_qdrant_rejects_missing_api_key(http: httpx.Client, staging_env: StagingEnv) -> None:
-    url = f"{QDRANT_ORIGIN}/healthz"
+    # /healthz is open in Qdrant; data endpoints need the api-key.
+    url = f"{QDRANT_ORIGIN}/collections"
     response = _get(http, url, staging_env.cf_headers())
     _assert_reached_origin(response, url)
     assert response.status_code == 401, response.status_code
