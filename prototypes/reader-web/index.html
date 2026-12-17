@@ -14,7 +14,8 @@
 /* ===== Prototyp-Erweiterungen (§2e) ===== */
 :root {
   --sidebar-width: 340px;
-  --header-height: 3rem;
+  /* Zwei Zeilen (Autorzeile + Reihe:), Seitenleiste dockt darunter an */
+  --header-height: 3.85rem;
   --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 html[data-theme] {
@@ -43,8 +44,9 @@ html[data-theme="dark"] {
 body { background: var(--page-bg); }
 
 /* K2 Header */
-.book-header { gap: 0.5rem; height: var(--header-height); box-sizing: border-box; padding-left: 0.5rem; background: var(--page-bg); }
+.book-header { gap: 0.5rem; height: var(--header-height); box-sizing: border-box; padding: 0.35rem 0.5rem; background: var(--page-bg); }
 .book-header .icon-btn { position: relative; z-index: 2; }
+.lecture-kicker-row .book-header-text { flex: 1; min-width: 0; }
 .icon-btn {
   flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem;
   min-width: 2.2rem; height: 2.2rem; padding: 0 0.45rem; border: 0; border-radius: 999px;
@@ -70,7 +72,7 @@ body { overflow-x: clip; }
 /* K1 Textrahmen */
 /* Titelzeile bleibt im fixierten Header, horizontal auf der Textspalte. */
 .lecture-kicker {
-  position: absolute; top: 0; height: 100%;
+  position: absolute; top: 0; bottom: 0;
   left: calc(3.25rem + 2.75rem + 1px);
   right: calc(3.25rem + 2.75rem + 1px);
   display: flex; align-items: center; justify-content: center;
@@ -81,7 +83,7 @@ body { overflow-x: clip; }
   display: flex; align-items: center; gap: 0.15rem;
   width: min(100%, var(--text-width)); min-width: 0;
 }
-.lecture-kicker-row .book-header-line { flex: 1; min-width: 0; }
+.lecture-kicker-row .book-header-line { min-width: 0; }
 @media (max-width: 900px) {
   .lecture-kicker { left: calc(0.75rem + 2.75rem + 1px); right: calc(0.75rem + 2.75rem + 1px); }
 }
@@ -368,12 +370,19 @@ html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
   <div class="lecture-kicker">
     <div class="lecture-kicker-row">
       <a class="book-header-arrow" href="#" data-nav="prev" title="Voriger Vortrag: Vortrag 11">‹</a>
-      <p class="book-header-line">
-        <span class="book-header-keep">Rudolf Steiner</span><span class="book-header-sep">·</span>
-        <span class="book-header-keep">Dornach, 4. August 1922</span><span class="book-header-sep">·</span>
-        <span class="book-header-tail">Nationalökonomischer Kursus</span><span class="book-header-sep">·</span>
-        <span class="book-header-keep">Vortrag 12</span>
-      </p>
+      <div class="book-header-text">
+        <p class="book-header-line">
+          <a class="book-header-keep book-header-link" href="autor.html">Rudolf Steiner</a><span class="book-header-sep">·</span>
+          <span class="book-header-keep">Dornach, 4. August 1922</span><span class="book-header-sep">·</span>
+          <span class="book-header-tail">Vortrag 12</span>
+        </p>
+        <p class="book-header-secondary">
+          <a class="book-header-link" href="reihe.html">
+            <span class="book-header-secondary-prefix">Reihe:</span>
+            <span class="book-header-secondary-title">Nationalökonomischer Kursus</span>
+          </a>
+        </p>
+      </div>
       <a class="book-header-arrow" href="#" data-nav="next" title="Nächster Vortrag: Vortrag 13">›</a>
     </div>
   </div>

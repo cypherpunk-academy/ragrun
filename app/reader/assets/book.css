@@ -91,10 +91,17 @@ h1 { font-size: 1.4em; }
   border-bottom: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
 }
 
+.book-header-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
 .book-header-line {
   display: flex;
   align-items: baseline;
-  flex: 1;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -107,6 +114,52 @@ h1 { font-size: 1.4em; }
   font-variant-numeric: lining-nums;
   letter-spacing: 0.01em;
   line-height: 1.35;
+}
+
+.book-header-secondary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--header-font-family);
+  font-weight: 400;
+  font-size: 0.6175rem; /* 0.95rem × 0.65 */
+  font-synthesis: none;
+  font-variant-numeric: lining-nums;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+.book-header-secondary-prefix {
+  flex: none;
+  color: var(--p-num-color);
+}
+
+.book-header-secondary-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-header-link {
+  color: inherit;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  min-width: 0;
+  max-width: 100%;
+}
+.book-header-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+.book-header-secondary > .book-header-link {
+  overflow: hidden;
 }
 
 .book-header-keep,

@@ -86,6 +86,12 @@ def test_render_chapter_marks_target():
     assert "Rudolf Steiner" in page
     assert "Die Philosophie der Freiheit" in page
     assert "Einleitung" in page
+    assert 'class="book-header-secondary"' in page
+    assert 'class="book-header-secondary-prefix">Buch:</span>' in page
+    assert "Die Philosophie der Freiheit" in page.split("book-header-secondary", 1)[1]
+    assert "Die Philosophie der Freiheit" not in page.split("<p class=\"book-header-line\">", 1)[1].split(
+        "</p>", 1
+    )[0]
 
 
 def test_render_lecture_header_is_author_place_title():
@@ -106,14 +112,45 @@ def test_render_lecture_header_is_author_place_title():
                 "annotations": None,
             }
         ],
+        author_href="/autor/rudolf-steiner",
+        series_href="/reihe/allgemeine-paedagogik",
     )
-    assert "Rudolf Steiner" in page
-    assert "Stuttgart, 25.08.1919" in page
-    assert (
-        'class="book-header-tail">Allgemeine Pädagogik'
-        '<span class="book-header-sep">·</span>Vortrag 4</span>'
-    ) in page
-    assert "Allgemeine Menschenkunde" not in page.split("<main", 1)[0]
+    header = page.split("<header", 1)[1].split("</header>", 1)[0]
+    assert "Rudolf Steiner" in header
+    assert "Stuttgart, 25.08.1919" in header
+    assert 'class="book-header-tail">Vortrag 4</span>' in header
+    assert "Allgemeine Pädagogik" not in header.split("book-header-line", 1)[1].split("</p>", 1)[0]
+    assert 'class="book-header-secondary"' in header
+    assert 'class="book-header-secondary-prefix">Reihe:</span>' in header
+    assert 'class="book-header-secondary-title">Allgemeine Pädagogik</span>' in header
+    assert 'href="/autor/rudolf-steiner"' in header
+    assert 'href="/reihe/allgemeine-paedagogik"' in header
+    assert "book-header-link" in header
+    assert "Allgemeine Menschenkunde" not in header
+
+
+def test_render_lecture_header_without_reihe_has_no_secondary():
+    page = render_chapter_html(
+        source_title="Einzelvortrag",
+        source_author="Rudolf Steiner",
+        source_type="lecture",
+        lecture_ort="Dornach",
+        lecture_datum="01.01.1920",
+        lecture_title="Ein Titel",
+        lecture_reihe="",
+        segment_title="Ein Titel",
+        paragraphs=[
+            {
+                "id": "p1",
+                "paragraph_number": 1,
+                "text_raw": "Absatz.",
+                "annotations": None,
+            }
+        ],
+    )
+    header = page.split("<header", 1)[1].split("</header>", 1)[0]
+    assert "book-header-secondary" not in header
+    assert "Ein Titel" in header
 
 
 def test_render_images_after():

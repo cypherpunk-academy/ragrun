@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="default">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nationalökonomischer Kursus · Reihe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Marcellus&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../app/reader/assets/book.css">
+<style>
+:root {
+  --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+html[data-theme] {
+  /* Vortragsreihe / Einzelband: leicht graublau */
+  --page-bg: color-mix(in srgb, var(--background) 78%, #5a6a7e);
+  --card-border: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --card-shadow: 0 1px 2px rgba(60, 40, 10, 0.07), 0 8px 24px rgba(60, 40, 10, 0.07);
+  --muted: color-mix(in srgb, var(--foreground) 45%, transparent);
+  --line: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --mark-current: color-mix(in srgb, var(--background) 86%, #f0a050);
+}
+html[data-theme="dark"] {
+  --page-bg: color-mix(in srgb, var(--background) 70%, #5a6a7e);
+  --card-shadow: none;
+  --mark-current: color-mix(in srgb, var(--background) 85%, #c87a3a);
+}
+body { background: var(--page-bg); margin: 0; }
+.book-header { min-height: 3rem; height: auto; padding: 0.55rem 1rem; background: var(--page-bg); }
+.book-header-text { max-width: var(--text-width); margin-inline: auto; width: 100%; }
+main.catalog {
+  margin: 1.75rem auto 3rem;
+  padding: 2.25rem 2.75rem 3rem;
+  max-width: var(--text-width);
+  background: var(--background);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  box-shadow: var(--card-shadow);
+  box-sizing: border-box;
+}
+@media (max-width: 640px) {
+  main.catalog { margin: 0; border: 0; border-radius: 0; box-shadow: none; padding: 1.5rem 1rem 2.5rem; }
+}
+main.catalog h1 {
+  font-family: var(--header-font-family);
+  font-size: 1.45rem;
+  font-weight: 400;
+  margin: 0 0 0.35rem;
+}
+.catalog-lead {
+  color: var(--muted);
+  margin: 0 0 1.75rem;
+  font-size: 0.95em;
+}
+.lecture-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.lecture-list a {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.75rem 1rem;
+  align-items: baseline;
+  color: inherit;
+  text-decoration: none;
+  padding: 0.55rem 0.65rem;
+  margin: 0 -0.65rem;
+  border-radius: 8px;
+  border-top: 1px solid transparent;
+}
+.lecture-list li + li a { border-top-color: var(--line); }
+.lecture-list a:hover { text-decoration: underline; text-underline-offset: 0.12em; }
+.lecture-list a.is-current { background: var(--mark-current); border-top-color: transparent; }
+.lecture-list a.is-current + * ,
+.lecture-list li:has(+ li a.is-current) a { border-top-color: transparent; }
+.lecture-num {
+  font-family: var(--header-font-family);
+  font-size: 1.02rem;
+}
+.lecture-meta { color: var(--muted); font-size: 0.95em; }
+@media (max-width: 520px) {
+  .lecture-list a { grid-template-columns: 1fr; gap: 0.15rem; }
+}
+</style>
+</head>
+<body>
+<header class="book-header">
+  <div class="book-header-text">
+    <p class="book-header-line">
+      <a class="book-header-keep book-header-link" href="autor.html">Rudolf Steiner</a><span class="book-header-sep">·</span>
+      <span class="book-header-keep">Dornach, 4. August 1922</span><span class="book-header-sep">·</span>
+      <span class="book-header-tail"><a class="book-header-link" href="index.html">Vortrag 12</a></span>
+    </p>
+    <p class="book-header-secondary">
+      <a class="book-header-link" href="reihe.html" aria-current="page">
+        <span class="book-header-secondary-prefix">Reihe:</span>
+        <span class="book-header-secondary-title">Nationalökonomischer Kursus</span>
+      </a>
+    </p>
+  </div>
+</header>
+
+<main class="catalog">
+  <h1>Nationalökonomischer Kursus</h1>
+  <p class="catalog-lead">Dornach · 24. Juli – 6. August 1922 · GA 340 · 14 Vorträge</p>
+
+  <ol class="lecture-list">
+    <li><a href="#"><span class="lecture-num">Vortrag 1</span><span class="lecture-meta">Dornach, 24.07.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 2</span><span class="lecture-meta">Dornach, 25.07.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 3</span><span class="lecture-meta">Dornach, 26.07.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 4</span><span class="lecture-meta">Dornach, 27.07.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 5</span><span class="lecture-meta">Dornach, 28.07.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 6</span><span class="lecture-meta">Dornach, 29.07.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 7</span><span class="lecture-meta">Dornach, 30.07.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 8</span><span class="lecture-meta">Dornach, 31.07.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 9</span><span class="lecture-meta">Dornach, 01.08.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 10</span><span class="lecture-meta">Dornach, 02.08.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 11</span><span class="lecture-meta">Dornach, 03.08.1922</span></a></li>
+    <li><a class="is-current" href="index.html"><span class="lecture-num">Vortrag 12</span><span class="lecture-meta">Dornach, 04.08.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 13</span><span class="lecture-meta">Dornach, 05.08.1922</span></a></li>
+    <li><a href="#"><span class="lecture-num">Vortrag 14</span><span class="lecture-meta">Dornach, 06.08.1922</span></a></li>
+  </ol>
+</main>
+</body>
+</html>

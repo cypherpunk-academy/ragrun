@@ -132,21 +132,40 @@ def _header_parts(
     lecture_datum: str,
     lecture_title: str,
     lecture_reihe: str,
-) -> tuple[list[str], list[str]]:
-    """Leading pieces stay fully visible. The tail ellipsizes when it is too long."""
+) -> tuple[list[str], list[str], tuple[str, str] | None]:
+    """Primary line pieces plus optional secondary (prefix, title) for Reihe/Buch."""
     if source_type == "lecture":
         place = ", ".join(part for part in (lecture_ort, lecture_datum) if part)
         title = lecture_title or segment or source_title
         leading = _unique_parts([author, place])
-        tail = [
-            part for part in _unique_parts([lecture_reihe, title]) if part not in leading
-        ]
+        tail = [part for part in _unique_parts([title]) if part not in leading]
+        secondary = ("Reihe", lecture_reihe) if lecture_reihe else None
     else:
-        parts = _unique_parts([author, source_title, segment])
+        parts = _unique_parts([author, segment or source_title])
         leading, tail = (parts[:-1], parts[-1:]) if parts else ([], [])
+        book_title = source_title.strip()
+        secondary = ("Buch", book_title) if book_title and book_title != (segment or "").strip() else None
+        if book_title and not segment:
+            # Only the book title on the primary line — no secondary duplicate.
+            secondary = None
+            if not leading and not tail:
+                leading, tail = [], [book_title]
     if not leading and not tail:
-        return [], ["Kapitel"]
-    return leading, tail
+        return [], ["Kapitel"], secondary
+    return leading, tail, secondary
+
+
+def _header_piece(
+    text: str,
+    *,
+    css_class: str,
+    href: str | None = None,
+) -> str:
+    esc = html.escape(text)
+    if href:
+        safe = html.escape(href, quote=True)
+        return f'<a class="{css_class} book-header-link" href="{safe}">{esc}</a>'
+    return f'<span class="{css_class}">{esc}</span>'
 
 
 def _header_arrow(nav: Mapping[str, str] | None, *, direction: str) -> str:
@@ -179,13 +198,17 @@ def render_chapter_html(
     lecture_title: str | None = None,
     lecture_reihe: str | None = None,
     footer_links: list[dict[str, str]] | None = None,
+    author_href: str | None = None,
+    series_href: str | None = None,
 ) -> str:
     paragraphs = list(paragraphs)
     author = (source_author or "").strip()
     segment = (segment_title or "").strip()
     target = (target_paragraph_id or "").strip()
     kind = (source_type or "book").strip().lower()
-    leading, tail = _header_parts(
+    author_link = (author_href or "").strip() or None
+    series_link = (series_href or "").strip() or None
+    leading, tail, secondary = _header_parts(
         source_type=kind,
         author=author,
         source_title=(source_title or "").strip(),
@@ -196,15 +219,34 @@ def render_chapter_html(
         lecture_reihe=(lecture_reihe or "").strip(),
     )
     visible = [*leading, *tail]
+    if secondary:
+        visible.append(f"{secondary[0]}: {secondary[1]}")
     esc_title = html.escape(" · ".join(visible))
     sep = '<span class="book-header-sep">·</span>'
-    pieces: list[str] = [
-        f'<span class="book-header-keep">{html.escape(part)}</span>' for part in leading
-    ]
+    pieces: list[str] = []
+    for i, part in enumerate(leading):
+        if i == 0 and author and part == author:
+            pieces.append(
+                _header_piece(part, css_class="book-header-keep", href=author_link)
+            )
+        else:
+            pieces.append(_header_piece(part, css_class="book-header-keep"))
     if tail:
         tail_html = sep.join(html.escape(part) for part in tail)
         pieces.append(f'<span class="book-header-tail">{tail_html}</span>')
-    header_spans = sep.join(pieces)
+    header_primary = sep.join(pieces)
+    header_secondary = ""
+    if secondary:
+        prefix, title = secondary
+        inner = (
+            f'<span class="book-header-secondary-prefix">'
+            f"{html.escape(prefix)}:</span>"
+            f'<span class="book-header-secondary-title">{html.escape(title)}</span>'
+        )
+        if series_link:
+            safe = html.escape(series_link, quote=True)
+            inner = f'<a class="book-header-link" href="{safe}">{inner}</a>'
+        header_secondary = f'<p class="book-header-secondary">{inner}</p>'
 
     if inline_assets:
         css_tag = f"<style>\n{load_book_css()}\n</style>"
@@ -276,7 +318,10 @@ def render_chapter_html(
 <body class="book-body">
 <header class="book-header">
   {prev_arrow}
-  <p class="book-header-line">{header_spans}</p>
+  <div class="book-header-text">
+    <p class="book-header-line">{header_primary}</p>
+    {header_secondary}
+  </div>
   <div class="book-header-actions">
     <button id="themeToggle" class="reader-toggle reader-toggle-theme" type="button" aria-label="Theme umschalten" title="Theme umschalten">🌙</button>
     <button id="sizeToggle" class="reader-toggle reader-toggle-size" type="button" aria-label="Schriftgröße umschalten" title="Schriftgröße umschalten">A</button>
