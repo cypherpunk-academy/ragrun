@@ -1,7 +1,7 @@
 """Deep-link routes with HTML fallback (and 302 to the static corpus host).
 
-/passage/{id} — public; Universal Link on api/staging. Browser: 302 to corpus.*
-               or annotated chapter HTML from the DB when no corpus host is set.
+/passage/{id} — public; Universal Link on api/staging. Browser: 302 to the web app
+               (RAGRUN_WEB_APP_BASE_URL), else to corpus.*, else annotated chapter HTML.
 /text/{id}    — private, shows "open in app" link without content
 """
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -126,6 +127,11 @@ async def passage_fallback(paragraph_id: str) -> HTMLResponse | RedirectResponse
     pid = paragraph_id.strip()
     if not pid:
         return HTMLResponse(_not_found_html("Absatz"), status_code=404)
+
+    web_base = (settings.web_app_base_url or "").strip().rstrip("/")
+    if web_base:
+        # The web app resolves the paragraph itself (/p/<id> -> chapter, scrolled to it).
+        return RedirectResponse(url=f"{web_base}/p/{quote(pid, safe='')}", status_code=302)
 
     chapter = await asyncio.to_thread(
         load_chapter_for_paragraph, get_engine(), pid
