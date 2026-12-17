@@ -8,9 +8,13 @@ Klickbare Designreferenz für §2e in `ragxxx/plans/in_progress/suche-lesen-web.
 ```bash
 python3 -m http.server 8765 --bind 127.0.0.1
 # http://127.0.0.1:8765/prototypes/reader-web/index.html
+# http://127.0.0.1:8765/prototypes/reader-web/autor.html
+# http://127.0.0.1:8765/prototypes/reader-web/reihe.html
 ```
 
 Inhalt: GA 340, Vortrag 12 (Dornach, 4.8.1922), Absätze 1–8 mit echten `paragraph_id`s;
+zweizeilige Kontextzeile (Autor → `autor.html`, `Reihe:` → `reihe.html`);
+Ausschnitt der Autorenseite und volle Reihenübersicht (14 Vorträge aus dem Katalog);
 Beispielkommentare (einer für §5–7, einer für den ganzen Vortrag ohne Absatzbezug) und ein Protokoll mit zwei Einträgen.
 Änderungen leben nur im Speicher. Die Philo-Übergabe erfindet eine Handoff-ID, baut die
 `claude.ai/new?q=…`-URL und schreibt den geplanten `POST /handoffs`-Payload in die Konsole.

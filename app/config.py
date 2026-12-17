@@ -150,6 +150,10 @@ class Settings(BaseSettings):
     # Static chapter HTML on Cloudflare R2. Empty in development (ngrok serves /passage).
     # Staging: https://corpus-staging.ragxxx.com  Production: https://corpus.ragxxx.com
     corpus_public_base_url: str = ""
+    # Web reader app (plan suche-lesen-web §2). When set, /passage/<id> links
+    # (citations from the MCP) open there instead of the static corpus reader.
+    # Local dev: http://localhost:5173
+    web_app_base_url: str = ""
     r2_account_id: str = ""
     r2_access_key_id: str = ""
     r2_secret_access_key: str = ""

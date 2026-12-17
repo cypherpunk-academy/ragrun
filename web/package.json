@@ -1,0 +1,31 @@
+{
+  "name": "philo-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "build:staging": "VITE_API_BASE=https://staging.ragxxx.com tsc -p tsconfig.json && VITE_API_BASE=https://staging.ragxxx.com vite build --outDir dist-staging",
+    "deploy:staging": "npm run build:staging && wrangler deploy --env staging",
+    "build:production": "VITE_API_BASE=https://api.ragxxx.com tsc -p tsconfig.json && VITE_API_BASE=https://api.ragxxx.com vite build --outDir dist-production",
+    "deploy:production": "npm run build:production && wrangler deploy --env production"
+  },
+  "dependencies": {
+    "@github/markdown-toolbar-element": "^2.2.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "wrangler": "^4.175.0"
+  }
+}

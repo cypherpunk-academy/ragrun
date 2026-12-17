@@ -534,3 +534,12 @@ def get_handoff(engine: Engine, user_id: str, handoff_id: str) -> dict[str, Any]
             {"hid": hid, "uid": user_id},
         ).mappings().first()
     return dict(row) if row else None
+
+
+def handoff_exists(engine: Engine, handoff_id: str) -> bool:
+    """True if a handoff with this id exists for any user (to explain an account mismatch)."""
+    hid = (handoff_id or "").strip().lower()
+    if not hid:
+        return False
+    with engine.connect() as conn:
+        return conn.execute(text("SELECT 1 FROM rag_handoffs WHERE id = :hid"), {"hid": hid}).first() is not None

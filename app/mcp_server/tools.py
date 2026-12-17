@@ -2173,6 +2173,16 @@ async def get_handoff(handoff_id: str) -> dict[str, Any]:
         return {"error": "handoff_id is required"}
     row = await asyncio.to_thread(comments_repo.get_handoff, get_engine(), user_id, hid)
     if row is None:
+        if await asyncio.to_thread(comments_repo.handoff_exists, get_engine(), hid):
+            return {
+                "error": "handoff belongs to another account",
+                "code": "other_account",
+                "message": (
+                    "Diese Uebergabe wurde im Web mit einem anderen Philo-Konto angelegt als dem, "
+                    "mit dem Claude verbunden ist. Im Web mit demselben Konto anmelden wie beim "
+                    "Philo-Connector und die Uebergabe dort neu starten."
+                ),
+            }
         return {"error": "handoff not found"}
     from_pid = row.get("from_paragraph_id")
     citation = None
@@ -2674,3 +2684,56 @@ async def search_ga_summaries(
         group_by_lecture=group_by_lecture,
         explain=explain,
     )
+
+
+async def _client_name_for(client_id: str | None) -> str | None:
+    if not client_id or client_id == "supabase":
+        return None
+
+    def _lookup() -> str | None:
+        from app.services.ai_clients import classify_oauth_client
+        from app.services.web_login import client_display_name
+
+        try:
+            with get_engine().connect() as conn:
+                row = conn.execute(
+                    text(
+                        "SELECT client_name, redirect_uris FROM auth.oauth_clients "
+                        "WHERE id = CAST(:cid AS uuid) AND deleted_at IS NULL"
+                    ),
+                    {"cid": client_id},
+                ).mappings().first()
+        except Exception:  # noqa: BLE001 - only a label
+            return None
+        info = classify_oauth_client(
+            client_name=row["client_name"] if row else None,
+            redirect_uris=row["redirect_uris"] if row else None,
+        )
+        return client_display_name(info.get("client_name"), info.get("client_kind"))
+
+    return await asyncio.to_thread(_lookup)
+
+
+async def web_login_tool(return_path: str = "") -> dict[str, Any]:
+    """One-time sign-in link into the web reader for the connector's user."""
+    from mcp.server.auth.middleware.auth_context import get_access_token
+
+    from app.services import web_login
+
+    token = get_access_token()
+    if token is None or not token.subject:
+        return {"error": "not authenticated"}
+    base = (settings.web_app_base_url or "").strip().rstrip("/")
+    if not base:
+        return {"error": "web app not configured", "code": "web_not_configured"}
+    client_name = await _client_name_for(getattr(token, "client_id", None)) or "Claude"
+    code, expires = await asyncio.to_thread(
+        web_login.create_code, get_engine(),
+        user_id=token.subject, client_name=client_name, return_path=return_path,
+    )
+    return {
+        "url": web_login.login_url(base, code, return_path),
+        "valid_minutes": web_login.CODE_MINUTES,
+        "expires_at": expires.isoformat(),
+        "message": "Link einmal verwendbar, 10 Minuten gueltig.",
+    }
