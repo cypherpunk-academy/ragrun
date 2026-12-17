@@ -88,8 +88,9 @@ rag_usage_table = Table(
     Column("completion_tokens", Integer, nullable=True),
     Column("total_tokens", Integer, nullable=True),
     Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
-    Column("turn_id", UUID(as_uuid=False), ForeignKey("rag_turns.turn_id", ondelete="SET NULL"), nullable=True),
-    Column("talk_id", UUID(as_uuid=False), ForeignKey("rag_talks.talk_id", ondelete="SET NULL"), nullable=True),
+    # Former app chat (rag_talks / rag_turns, dropped in 0034); old rows keep the ids.
+    Column("turn_id", UUID(as_uuid=False), nullable=True),
+    Column("talk_id", UUID(as_uuid=False), nullable=True),
 )
 
 Index("idx_ru_account_id", rag_usage_table.c.account_id)
@@ -109,86 +110,6 @@ llm_pricing_table = Table(
     Column("updated_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
     Column("note", Text, nullable=True),
 )
-
-
-# --- rag_talks: Single Source of Truth für Gespräche ---
-rag_talks_table = Table(
-    "rag_talks",
-    metadata,
-    Column("talk_id", UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")),
-    Column("collection", String(128), nullable=False),
-    Column("user_id", String(128), nullable=False, server_default=""),
-    Column("user_name", String(256), nullable=False, server_default=""),
-    Column("title", Text, nullable=False),
-    Column("personality", String(128), nullable=True),
-    Column("summary", Text, nullable=True),
-    Column("usage", JSONB().with_variant(JSON(), "sqlite"), nullable=True),
-    Column("kontext_meta", JSONB().with_variant(JSON(), "sqlite"), nullable=True),
-    Column("kontext_source_id", Text, nullable=True),
-    Column("kontext_paragraph_id", Text, nullable=True),
-    Column("kontext_paragraph", Text, nullable=True),
-    Column("publishing_status", String(16), nullable=False, server_default="draft"),
-    Column("pinned", Boolean, nullable=False, server_default=text("false")),
-    Column("mode", Text, nullable=False, server_default="chat"),
-    Column("compressed_up_to_turn_index", Integer, nullable=True),
-    Column("compressed_summary", Text, nullable=True),
-    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
-    Column("updated_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
-)
-
-Index("idx_rt_collection", rag_talks_table.c.collection)
-Index("idx_rt_created_at", rag_talks_table.c.created_at)
-
-
-# --- rag_turns: Einzelne Gesprächsrunden ---
-rag_turns_table = Table(
-    "rag_turns",
-    metadata,
-    Column("turn_id", UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")),
-    Column(
-        "talk_id",
-        UUID(as_uuid=False),
-        ForeignKey("rag_talks.talk_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column("turn_index", Integer, nullable=False),
-    Column("personality", String(128), nullable=True),
-    Column("user_message", Text, nullable=False),
-    Column("assistant_message", Text, nullable=False),
-    Column("usage", JSONB().with_variant(JSON(), "sqlite"), nullable=True),
-    Column("collection", String(128), nullable=True),
-    Column("chunk_index_map", JSONB().with_variant(JSON(), "sqlite"), nullable=True),
-    Column("kontext_meta", JSONB().with_variant(JSON(), "sqlite"), nullable=True),
-    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
-    Column("updated_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
-)
-
-Index("idx_rtu_talk_id", rag_turns_table.c.talk_id)
-Index("idx_rtu_talk_id_index", rag_turns_table.c.talk_id, rag_turns_table.c.turn_index, unique=True)
-Index("idx_rtu_created_at", rag_turns_table.c.created_at)
-
-
-# --- rag_references: Normalisierte Referenzen pro Turn ---
-rag_references_table = Table(
-    "rag_references",
-    metadata,
-    Column("ref_id", UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")),
-    Column(
-        "turn_id",
-        UUID(as_uuid=False),
-        ForeignKey("rag_turns.turn_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column("ref_index", Integer, nullable=False),
-    Column("chunk_id", String(64), nullable=True),
-    Column("relevance", Float, nullable=True),
-    Column("source_title", Text, nullable=True),
-    Column("segment_title", Text, nullable=True),
-    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
-)
-
-Index("idx_rref_turn_id", rag_references_table.c.turn_id)
-Index("idx_rref_chunk_id", rag_references_table.c.chunk_id)
 
 
 # --- users: Dashboard users authenticated via GitHub OIDC ---

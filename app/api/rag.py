@@ -16,7 +16,7 @@ from ..shared.models import CHUNK_TYPE_ENUM, ChunkRecord
 
 from ..config import settings
 from ..db.session import get_engine
-from ..db.tables import vector_chunks_table, rag_talks_table, rag_turns_table
+from ..db.tables import vector_chunks_table
 from ..core.providers import get_embedding_client, get_qdrant_client, get_sync_engine, get_sparse_embedder
 from ..retrieval.services.providers import get_deepseek_chat, get_embedding_client as get_retrieval_embedding
 from ..retrieval.services.quote_explain_service import explain_quote
@@ -1801,101 +1801,6 @@ async def quote_explain(request: QuoteExplainRequest) -> QuoteExplainResponse:
         explanation=result["explanation"],
         metadata=result["metadata"],
     )
-
-
-# ---------------------------------------------------------------------------
-# Published Talks – für assistant:chunk in ragprep
-# ---------------------------------------------------------------------------
-
-class PublishedTurn(BaseModel):
-    turn_index: int
-    user_message: str
-    assistant_message: str
-
-
-class PublishedTalk(BaseModel):
-    talk_id: str
-    title: str
-    summary: Optional[str] = None
-    user_name: str
-    turns: List[PublishedTurn]
-
-
-class PublishedTalksResponse(BaseModel):
-    collection: str
-    count: int
-    talks: List[PublishedTalk]
-
-
-@router.get(
-    "/talks/published",
-    response_model=PublishedTalksResponse,
-    summary="Published talks with turns for RAG chunking",
-)
-async def get_published_talks(
-    collection: str = Query(..., description="Qdrant collection / rag-collection name"),
-) -> PublishedTalksResponse:
-    """Return all talks with publishing_status='published' for the given collection,
-    including their turns ordered by turn_index. Used by ragprep assistant:chunk."""
-
-    engine = get_sync_engine()
-
-    def _fetch() -> List[PublishedTalk]:
-        with engine.begin() as conn:
-            talks_rows = conn.execute(
-                select(
-                    rag_talks_table.c.talk_id,
-                    rag_talks_table.c.title,
-                    rag_talks_table.c.summary,
-                    rag_talks_table.c.user_name,
-                )
-                .where(
-                    rag_talks_table.c.collection == collection,
-                    rag_talks_table.c.publishing_status == "published",
-                )
-                .order_by(rag_talks_table.c.created_at)
-            ).mappings().all()
-
-            if not talks_rows:
-                return []
-
-            talk_ids = [str(r["talk_id"]) for r in talks_rows]
-            turns_rows = conn.execute(
-                select(
-                    rag_turns_table.c.talk_id,
-                    rag_turns_table.c.turn_index,
-                    rag_turns_table.c.user_message,
-                    rag_turns_table.c.assistant_message,
-                )
-                .where(rag_turns_table.c.talk_id.in_(talk_ids))
-                .order_by(rag_turns_table.c.talk_id, rag_turns_table.c.turn_index)
-            ).mappings().all()
-
-            turns_by_talk: Dict[str, List[PublishedTurn]] = {}
-            for tr in turns_rows:
-                tid = str(tr["talk_id"])
-                turns_by_talk.setdefault(tid, []).append(
-                    PublishedTurn(
-                        turn_index=int(tr["turn_index"]),
-                        user_message=str(tr["user_message"]),
-                        assistant_message=str(tr["assistant_message"]),
-                    )
-                )
-
-            return [
-                PublishedTalk(
-                    talk_id=str(r["talk_id"]),
-                    title=str(r["title"]),
-                    summary=str(r["summary"]) if r["summary"] else None,
-                    user_name=str(r["user_name"] or ""),
-                    turns=turns_by_talk.get(str(r["talk_id"]), []),
-                )
-                for r in talks_rows
-            ]
-
-    import asyncio
-    talks = await asyncio.to_thread(_fetch)
-    return PublishedTalksResponse(collection=collection, count=len(talks), talks=talks)
 
 
 def _payload_inner(raw: Mapping[str, Any] | object) -> Mapping[str, Any]:

@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { Bar, BarChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { apiGet } from "@/lib/api";
 import type { AdminStats } from "@/lib/types";
@@ -29,12 +29,9 @@ export default function StatsPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">{t("stats")}</h1>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-3">
         <StatCard label="rag_chunks" value={data.rag_chunks_total} />
         <StatCard label="vector_chunks" value={data.vector_chunks_total} />
-        <StatCard label="rag_talks" value={data.rag_talks_total} />
-        <StatCard label="rag_turns" value={data.rag_turns_total} />
-        <StatCard label="rag_references" value={data.rag_references_total} />
         <StatCard label="usage tokens" value={data.rag_usage_total_tokens} />
       </div>
 
@@ -50,18 +47,6 @@ export default function StatsPage() {
                 <Tooltip />
                 <Bar dataKey="count" fill="#10b981" />
               </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
-          <h2 className="mb-3 font-medium">Talk Status</h2>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={data.rag_talks_by_status} dataKey="count" nameKey="status" outerRadius={90} fill="#3b82f6" />
-                <Tooltip />
-              </PieChart>
             </ResponsiveContainer>
           </div>
         </section>

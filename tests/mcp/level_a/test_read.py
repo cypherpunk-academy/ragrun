@@ -480,8 +480,10 @@ def test_H_06(live: Live):
     """H-06: Anton liest Antonias Handoff nicht, Antonia liest Antons Handoff nicht."""
     as_anton = live.call("a", "get_handoff", {"handoff_id": live.handoff_b})
     as_antonia = live.call("b", "get_handoff", {"handoff_id": live.handoff_id})
-    assert as_anton.get("error") == "handoff not found"
-    assert as_antonia.get("error") == "handoff not found"
+    # The handoff exists, so the answer says it belongs to another account
+    # (helps users with two accounts); its content must not come back.
+    assert as_anton.get("code") == "other_account"
+    assert as_antonia.get("code") == "other_account"
     assert "[TEST]" not in str(as_anton.get("marked_text") or "")
     assert "[TEST]" not in str(as_antonia.get("marked_text") or "")
     # Control: Anton's own handoff is still readable (guards against global wipe).

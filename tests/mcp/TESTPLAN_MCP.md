@@ -206,7 +206,7 @@ Daten aus `rag_chunks` (Typology-Import). Dev sollte 164 aktive Typology-Chunks 
 | H-03 | unbekannte ID mit 5 Zeichen | `{error: "handoff not found"}` |
 | H-04 | ID mit 4 Zeichen (`"abcd"`) | `{error: "handoff not found"}` — **kein** Validierungsfehler (live 1.10) |
 | H-05 | `<HANDOFF_ID>` zweimal | dieselben Daten |
-| H-06 | `<HANDOFF_B>` als Anton, `<HANDOFF_ID>` als Antonia | jeweils kein Zugriff |
+| H-06 | `<HANDOFF_B>` als Anton, `<HANDOFF_ID>` als Antonia | jeweils kein Zugriff: `code: other_account`, kein Inhalt |
 | H-07 | Absatz aus H-01 an `get_passage` | Absatz gefunden |
 
 ### Beleg (`citation`)
