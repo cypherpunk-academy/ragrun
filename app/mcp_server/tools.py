@@ -2173,6 +2173,16 @@ async def get_handoff(handoff_id: str) -> dict[str, Any]:
         return {"error": "handoff_id is required"}
     row = await asyncio.to_thread(comments_repo.get_handoff, get_engine(), user_id, hid)
     if row is None:
+        if await asyncio.to_thread(comments_repo.handoff_exists, get_engine(), hid):
+            return {
+                "error": "handoff belongs to another account",
+                "code": "other_account",
+                "message": (
+                    "Diese Uebergabe wurde im Web mit einem anderen Philo-Konto angelegt als dem, "
+                    "mit dem Claude verbunden ist. Im Web mit demselben Konto anmelden wie beim "
+                    "Philo-Connector und die Uebergabe dort neu starten."
+                ),
+            }
         return {"error": "handoff not found"}
     from_pid = row.get("from_paragraph_id")
     citation = None

@@ -5,6 +5,7 @@ import { AuthContext, supabase } from "./lib/supabase";
 import { ToastProvider } from "./lib/toast";
 import { api } from "./lib/api";
 import { readHref } from "./lib/format";
+import { rememberLinkAccount } from "./lib/account";
 import StartPage from "./pages/StartPage";
 import AuthorPage from "./pages/AuthorPage";
 import SeriesPage from "./pages/SeriesPage";
@@ -15,12 +16,16 @@ import ReaderPage from "./reader/ReaderPage";
 function PassageRedirect() {
   const { paragraphId = "" } = useParams();
   const navigate = useNavigate();
+  const hint = new URLSearchParams(window.location.search).get("a");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     api.chapterOfParagraph(paragraphId)
-      .then((ch) => navigate(readHref(ch.source_id, ch.segment_index, paragraphId), { replace: true }))
+      .then((ch) => {
+        rememberLinkAccount(hint);
+        navigate(readHref(ch.source_id, ch.segment_index, paragraphId), { replace: true });
+      })
       .catch(() => setError("Dieser Absatz existiert nicht oder wurde entfernt."));
-  }, [paragraphId, navigate]);
+  }, [paragraphId, navigate, hint]);
   return <div className={error ? "error-box" : "loading"}>{error ?? "Lade …"}</div>;
 }
 
