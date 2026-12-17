@@ -31,6 +31,18 @@ Der Server braucht dafür `RAGRUN_WEB_APP_BASE_URL` (lokal `http://localhost:517
 | `/anmelden` | Anmeldung über Claude |
 | `/anmelden/link?c=…&r=…` | Einmal-Link aus `web_login` |
 
+## Ausliefern
+
+Statisch auf Cloudflare (Workers mit statischen Dateien, SPA-Modus), Konfiguration in `wrangler.jsonc`.
+
+```bash
+npx wrangler login              # einmal
+npm run deploy:staging          # baut gegen https://staging.ragxxx.com, -> https://lesen-staging.ragxxx.com
+```
+
+Auf dem Server (Railway) gehören dazu `RAGRUN_WEB_APP_BASE_URL` und `RAGRUN_CORS_ORIGINS`
+mit der Adresse der Web-App.
+
 ## Prüfen
 
 ```bash

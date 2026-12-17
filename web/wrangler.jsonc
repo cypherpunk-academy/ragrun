@@ -1,0 +1,15 @@
+// Static hosting of the web reader on Cloudflare (Workers static assets, SPA mode).
+// Staging:    npm run deploy:staging     -> https://lesen-staging.ragxxx.com
+// Production: npm run deploy:production  -> https://lesen.ragxxx.com (not set up yet)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "philo-web",
+  "compatibility_date": "2026-12-10",
+  "env": {
+    "staging": {
+      "name": "philo-web-staging",
+      "assets": { "directory": "./dist-staging", "not_found_handling": "single-page-application" },
+      "routes": [{ "pattern": "lesen-staging.ragxxx.com", "custom_domain": true }]
+    }
+  }
+}
