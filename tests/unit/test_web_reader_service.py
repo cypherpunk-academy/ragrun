@@ -112,3 +112,17 @@ def test_signed_in_routes_need_a_token():
     assert client.get("/web/comments").status_code == 401
     assert client.post("/web/handoffs", json={}).status_code == 401
     assert client.get("/web/chapter?paragraph_id=abc").status_code == 404
+
+
+def test_passage_link_redirects_to_the_web_app(monkeypatch):
+    from fastapi import FastAPI
+
+    from app.api import deep_links
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "web_app_base_url", "http://localhost:5173/")
+    app = FastAPI()
+    app.include_router(deep_links.router)
+    res = TestClient(app).get("/passage/004ceb5f-20dd-4291-95f5-0ca1a07d3abc", follow_redirects=False)
+    assert res.status_code == 302
+    assert res.headers["location"] == "http://localhost:5173/p/004ceb5f-20dd-4291-95f5-0ca1a07d3abc"
