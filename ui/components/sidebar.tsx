@@ -128,14 +128,6 @@ export function Sidebar() {
             >
               {t("stats")}
             </Link>
-            <Link
-              href="/talks"
-              className={`block rounded px-2 py-2 text-sm ${
-                pathname.endsWith("/talks") ? "bg-zinc-800" : "hover:bg-zinc-800/60"
-              }`}
-            >
-              {t("talks")}
-            </Link>
           </nav>
 
           <div className="mb-4 rounded border border-zinc-800 p-2">

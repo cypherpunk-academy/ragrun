@@ -18,10 +18,6 @@ import httpx
 from scripts.mcp_tests.mint import mint_user
 from tests.staging.conftest import EMBED_ORIGIN, QDRANT_ORIGIN, STAGING_ORIGIN, StagingEnv
 
-# Title search scores are 0.5, 0.8, or 1.0. Hybrid RRF scores sit well below that.
-_VECTOR_SCORE_CEILING = 0.4
-
-
 def _records(name: str, rtype: str) -> list[str]:
     proc = subprocess.run(
         ["dig", "+short", name, rtype],
@@ -103,12 +99,10 @@ def test_healthz_reaches_tuxai_through_the_tunnel(http: httpx.Client) -> None:
     assert embed["endpoint"] == f"{EMBED_ORIGIN}/api/v1/health/simple"
 
 
-def test_app_health_reaches_supabase_postgres(http: httpx.Client) -> None:
-    response = _get(http, f"{STAGING_ORIGIN}/app/health")
+def test_web_corpus_reaches_postgres(http: httpx.Client) -> None:
+    response = _get(http, f"{STAGING_ORIGIN}/web/corpus")
     assert response.status_code == 200, response.status_code
-    body = response.json()
-    assert body["online"] is True
-    assert body["status"] == "ok"
+    assert response.json().get("primary"), "corpus page has no primary author"
 
 
 def test_supabase_rest_is_awake(http: httpx.Client, staging_env: StagingEnv) -> None:
@@ -130,8 +124,8 @@ def test_supabase_jwks_is_published(http: httpx.Client, staging_env: StagingEnv)
     assert isinstance(keys, list) and keys
 
 
-def test_sources_reject_missing_bearer(http: httpx.Client) -> None:
-    response = _get(http, f"{STAGING_ORIGIN}/app/sources")
+def test_web_me_rejects_missing_bearer(http: httpx.Client) -> None:
+    response = _get(http, f"{STAGING_ORIGIN}/web/me")
     assert response.status_code == 401, response.status_code
 
 
@@ -161,35 +155,20 @@ def test_qdrant_rejects_missing_api_key(http: httpx.Client, staging_env: Staging
     assert response.status_code == 401, response.status_code
 
 
-def test_search_returns_a_vector_hit(http: httpx.Client) -> None:
-    """One search: Railway embeds on Tuxai, then queries staging Qdrant."""
-    try:
-        response = http.post(
-            f"{STAGING_ORIGIN}/app/search",
-            json={"query": "Freiheit und Erkenntnis", "types": ["text"], "limit": 5},
-        )
-    except httpx.HTTPError as exc:
-        raise AssertionError(f"POST /app/search failed: {type(exc).__name__}") from None
-    assert response.status_code == 200, response.status_code
-    results = response.json().get("results") or []
-    assert results, "search returned no hits"
-    vector_hits = [hit for hit in results if float(hit.get("score") or 1) < _VECTOR_SCORE_CEILING]
-    assert vector_hits, "hits are title matches only; embed/qdrant did not contribute"
-    assert vector_hits[0].get("chunk_id")
+# Vector search (embed on Tuxai + staging Qdrant) is covered by the MCP live
+# tests (tests/mcp/level_a, search_corpus); the app search route is gone.
 
 
-def _sources_as_anton(client: httpx.Client) -> httpx.Response:
+def _me_as_anton(client: httpx.Client) -> httpx.Response:
     try:
         token = mint_user("a")
     except Exception as exc:
         raise AssertionError(f"could not mint staging user anton: {type(exc).__name__}") from None
-    return _get(client, f"{STAGING_ORIGIN}/app/sources", {"Authorization": f"Bearer {token}"})
+    return _get(client, f"{STAGING_ORIGIN}/web/me", {"Authorization": f"Bearer {token}"})
 
 
-def test_sources_accept_staging_user_jwt(http: httpx.Client, staging_env: StagingEnv) -> None:
+def test_web_me_accepts_staging_user_jwt(http: httpx.Client, staging_env: StagingEnv) -> None:
     _ = staging_env
-    response = _sources_as_anton(http)
+    response = _me_as_anton(http)
     assert response.status_code == 200, response.status_code
-    sources = response.json().get("sources") or []
-    assert sources, "staging catalog is empty"
-    assert sources[0].get("source_id")
+    assert response.json().get("user_id")
