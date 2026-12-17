@@ -42,6 +42,7 @@ from .api import app_api as app_api_router
 from .api import rag as rag_router
 from .api import admin as admin_router
 from .api import oauth_consent as oauth_consent_router
+from .api import web_api as web_api_router
 from .api.deep_links import router as deep_links_router
 from .mcp_server.aliases import McpAliasResourceMiddleware
 from .mcp_server.server import create_mcp_app, create_resource_metadata_route, get_mcp_server
@@ -265,12 +266,13 @@ if _cors_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=_cors_origins,
-        allow_methods=["GET", "POST", "PATCH"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["*"],
     )
 
 app.include_router(app_api_router.router)
 app.include_router(oauth_consent_router.router)
+app.include_router(web_api_router.router)
 app.include_router(rag_router.router, prefix="/api/v1", dependencies=[Depends(require_internal_key)])
 app.include_router(admin_router.router, prefix="/api/v1", dependencies=[Depends(require_internal_key)])
 app.include_router(retrieval_router, prefix="/api/v1")
