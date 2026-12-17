@@ -35,7 +35,7 @@ lectures:
   source_id: "06b3f1e5-d67a-552a-aeb2-b9d1e6220156"
 decisions:
   invalid_types: "Fehler code=invalid_types — nur text/concept/quote/chapter_summary (app/mcp_server/tools.py _validate_search_types ~70)."
-  limit_out_of_range: "Kein Fehler — stille Begrenzung via max/min (app/mcp_server/tools.py:148 search_corpus 1–20, Zeile 569 list_work_texts 1–50)."
+  limit_out_of_range: "Kein Fehler — stille Begrenzung via max/min (app/mcp_server/tools.py:148 search_corpus 1–20, list_comments 1–50)."
   empty_protocol: "Objekt mit protocol null und message (app/mcp_server/tools.py:525)."
   handoff_reuse_and_ttl: "Mehrfach abrufbar — kein Einmal-Verbrauch in get_handoff (app/mcp_server/tools.py ~929–988); abgelaufen wenn expires_at < now(). Standard-TTL 24h (ragapp/supabase/migrations/018_claude_integration.sql)."
   content_max_length: "Max 1 MB — MCP-Check + RPC create_note/save_note (ragapp/supabase/migrations/020_note_content_max_length.sql)."

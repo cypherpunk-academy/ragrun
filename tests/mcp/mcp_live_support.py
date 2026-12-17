@@ -379,12 +379,12 @@ class Hub:
             try:
                 left, right = await asyncio.gather(
                     first.call_tool(
-                        "update_work_text",
-                        {"note_id": note_id, "content": content_a, "expected_version": version},
+                        "update_comment",
+                        {"comment_id": note_id, "content": content_a, "expected_version": version},
                     ),
                     second.call_tool(
-                        "update_work_text",
-                        {"note_id": note_id, "content": content_b, "expected_version": version},
+                        "update_comment",
+                        {"comment_id": note_id, "content": content_b, "expected_version": version},
                     ),
                 )
                 return [parse_tool_result(left), parse_tool_result(right)]

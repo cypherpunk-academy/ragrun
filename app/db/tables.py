@@ -209,3 +209,54 @@ users_table = Table(
 Index("idx_users_github_login", users_table.c.github_login)
 
 
+# --- MCP query log (plan suche-lesen-web §9, migration 0031) ---
+mcp_queries_table = Table(
+    "mcp_queries",
+    metadata,
+    Column("query_id", UUID(as_uuid=False), primary_key=True, server_default=text("gen_random_uuid()")),
+    Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
+    Column("user_hash", Text, nullable=False),
+    Column("assistant", Text, nullable=False),
+    Column("tool_name", Text, nullable=False),
+    Column("args", JSONType, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("query_text", Text, nullable=True),
+    Column("model", Text, nullable=True),
+    Column("client", Text, nullable=True),
+    Column("collection", Text, nullable=True),
+    Column("k", Integer, nullable=True),
+    Column("latency_ms", Integer, nullable=True),
+)
+
+Index("idx_mcp_queries_assistant_created", mcp_queries_table.c.assistant, mcp_queries_table.c.created_at)
+
+mcp_query_hits_table = Table(
+    "mcp_query_hits",
+    metadata,
+    Column("hit_id", BigInteger, primary_key=True, autoincrement=True),
+    Column(
+        "query_id",
+        UUID(as_uuid=False),
+        ForeignKey("mcp_queries.query_id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("rank", Integer, nullable=False),
+    Column("hit_kind", Text, nullable=False),
+    Column("chunk_type", Text, nullable=True),
+    Column("chunk_id", Text, nullable=True),
+    Column("source_id", Text, nullable=True),
+    Column("series", Text, nullable=True),
+    Column("paragraph_id", UUID(as_uuid=False), nullable=True),
+    Column("paragraph_number", Integer, nullable=True),
+    Column("score", Float, nullable=True),
+    Column("source_title", Text, nullable=True),
+    Column("segment_title", Text, nullable=True),
+    Column("zitierform", Text, nullable=True),
+    Column("return_url", Text, nullable=True),
+    Column("selected", Boolean, nullable=False, server_default=text("true")),
+)
+
+Index("idx_mcp_query_hits_query", mcp_query_hits_table.c.query_id)
+Index("idx_mcp_query_hits_source", mcp_query_hits_table.c.source_id)
+Index("idx_mcp_query_hits_chunk", mcp_query_hits_table.c.chunk_id)
+
+

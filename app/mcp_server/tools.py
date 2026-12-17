@@ -4,10 +4,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-import uuid
 from typing import Any, Mapping
 
-import httpx
 from sqlalchemy import text
 
 from app.config import settings
@@ -20,9 +18,8 @@ from app.mcp_server.citation import (
     format_lecture_zitierform,
     format_zitierform,
     note_display_title,
-    resolve_segment_slug,
-    text_return_url,
 )
+from app.services import comments_repository as comments_repo
 from app.services.app_catalog_repository import PostgresCatalogRepository
 from app.services.app_search_service import (
     _lookup_paragraph_ids,
@@ -269,16 +266,6 @@ def _get_user_id() -> str | None:
     return token.subject
 
 
-def _get_raw_token() -> str | None:
-    """Extract the raw Supabase JWT from the MCP access token."""
-    from mcp.server.auth.middleware.auth_context import get_access_token
-
-    token = get_access_token()
-    if token is None:
-        return None
-    return token.token
-
-
 def _content_too_long(content: str | None) -> dict[str, Any] | None:
     raw = content if content is not None else ""
     if len(raw.encode("utf-8")) > _CONTENT_MAX_BYTES:
@@ -309,34 +296,6 @@ def _validate_search_types(types: list[str] | None) -> dict[str, Any] | None:
             "code": "invalid_types",
         }
     return None
-
-
-async def _supabase_rpc(
-    function_name: str,
-    params: dict[str, Any],
-    user_jwt: str,
-) -> dict[str, Any]:
-    """Call a Supabase PostgREST RPC function with the user's JWT."""
-    base = (settings.supabase_url or "").rstrip("/")
-    anon_key = settings.supabase_anon_key or ""
-    if not base:
-        return {"error": "supabase not configured"}
-
-    async with httpx.AsyncClient(timeout=httpx.Timeout(10.0)) as client:
-        resp = await client.post(
-            f"{base}/rest/v1/rpc/{function_name}",
-            json=params,
-            headers={
-                "Authorization": f"Bearer {user_jwt}",
-                "apikey": anon_key,
-                "Content-Type": "application/json",
-            },
-        )
-
-    if resp.status_code >= 400:
-        logger.warning("RPC %s failed: %s %s", function_name, resp.status_code, resp.text)
-        return {"error": f"RPC failed: {resp.status_code}"}
-    return resp.json()
 
 
 # ---------------------------------------------------------------------------
@@ -1911,393 +1870,255 @@ async def get_lecture_originals(source_id: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# get_protocol
+# Comments, protocol, handoffs (rag_comments & co., plan suche-lesen-web §4)
 # ---------------------------------------------------------------------------
+
+
+def _range_label(from_n: Any, to_n: Any) -> str | None:
+    if from_n is None:
+        return None
+    if to_n is None or int(to_n) == int(from_n):
+        return f"Abs. {int(from_n)}"
+    return f"Abs. {int(from_n)}–{int(to_n)}"
+
+
+def _comment_payload(row: Mapping[str, Any], citation: dict[str, Any] | None, *, full: bool) -> dict[str, Any]:
+    display, source = note_display_title(row.get("title"), row.get("content"), citation)
+    out: dict[str, Any] = {
+        "comment_id": row["id"],
+        "kind": row["kind"],
+        "title": row.get("title"),
+        "display_title": display,
+        "title_source": source,
+        "text_type": row["text_type"],
+        "status": row["status"],
+        "version": row["version"],
+        "source_id": row.get("source_id"),
+        "segment_index": row.get("segment_index"),
+        "from_paragraph_id": row.get("from_paragraph_id"),
+        "to_paragraph_id": row.get("to_paragraph_id"),
+        "paragraphs": _range_label(row.get("from_paragraph_number"), row.get("to_paragraph_number")),
+        "anchor_status": row.get("anchor_status"),
+        "created_by": row["created_by"],
+        "updated_at": str(row["updated_at"]),
+    }
+    if row.get("anchor_status") == "lost":
+        out["anchor_note"] = "Absatzbezug pruefen: der Text wurde neu in Absaetze geteilt."
+    if full:
+        out["content"] = _mcp_text(row.get("content"))
+        out["quote"] = row.get("quote")
+        out["conversation_url"] = row.get("conversation_url")
+        out["created_at"] = str(row["created_at"])
+    if citation:
+        out["citation"] = citation
+    return out
+
+
+async def _comment_citations(rows: list[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    pids = [str(r["from_paragraph_id"]) for r in rows if r.get("from_paragraph_id")]
+    if not pids:
+        return {}
+    return await asyncio.to_thread(fetch_citations_batch, get_engine(), pids)
+
+
+async def _resolve_segment(source_id: str, segment_slug: str | None) -> tuple[int, str | None] | None:
+    def _run() -> tuple[int, str | None] | None:
+        with get_engine().connect() as conn:
+            return comments_repo.resolve_segment(conn, source_id, segment_slug)
+
+    return await asyncio.to_thread(_run)
+
+
+async def list_comments(
+    text_type: str | None = None,
+    source_id: str | None = None,
+    segment_slug: str | None = None,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """List the user's comments, newest first, or one chapter's in paragraph order."""
+    user_id = _get_user_id()
+    if not user_id:
+        return [{"error": "not authenticated"}]
+    # limit=0 must clamp to 1 (``limit or 20`` would treat 0 as missing).
+    k = max(1, min(int(limit) if limit is not None else 20, 50))
+    sid = (source_id or "").strip() or None
+    seg_index: int | None = None
+    if (segment_slug or "").strip():
+        if not sid:
+            return [{"error": "segment_slug needs source_id", "code": "missing_field"}]
+        seg = await _resolve_segment(sid, segment_slug)
+        if seg is None:
+            return [{"error": f"segment not found: {segment_slug}", "code": "segment_not_found"}]
+        seg_index = seg[0]
+    rows = await asyncio.to_thread(
+        comments_repo.list_comments,
+        get_engine(),
+        user_id,
+        kind="comment",
+        source_id=sid,
+        segment_index=seg_index,
+        text_type=(text_type or "").strip() or None,
+        limit=k,
+    )
+    citations = await _comment_citations(rows)
+    return [
+        _comment_payload(r, citations.get(str(r.get("from_paragraph_id"))), full=False)
+        for r in rows
+    ]
+
+
+async def get_comment(comment_id: str) -> dict[str, Any]:
+    """Read one comment with its full text."""
+    user_id = _get_user_id()
+    if not user_id:
+        return {"error": "not authenticated"}
+    cid = (comment_id or "").strip()
+    if not cid:
+        return {"error": "comment_id is required"}
+    row = await asyncio.to_thread(comments_repo.get_comment, get_engine(), user_id, cid)
+    if row is None:
+        return {"error": "comment not found", "code": "not_found"}
+    citations = await _comment_citations([row])
+    return _comment_payload(row, citations.get(str(row.get("from_paragraph_id"))), full=True)
+
+
+async def create_comment(
+    title: str,
+    content: str,
+    text_type: str = "note",
+    from_paragraph_id: str | None = None,
+    to_paragraph_id: str | None = None,
+    quote: str | None = None,
+    conversation_url: str | None = None,
+) -> dict[str, Any]:
+    """Create a comment, optionally on one paragraph or a contiguous range."""
+    user_id = _get_user_id()
+    if not user_id:
+        return {"error": "not authenticated"}
+    if not (title or "").strip() or not (content or "").strip():
+        return {"error": "title and content are required", "code": "missing_field"}
+    too_long = _content_too_long(content)
+    if too_long:
+        return too_long
+    try:
+        out = await asyncio.to_thread(
+            comments_repo.create_comment,
+            get_engine(),
+            user_id,
+            content=content,
+            title=title,
+            text_type=text_type,
+            from_paragraph_id=from_paragraph_id,
+            to_paragraph_id=to_paragraph_id,
+            quote=quote,
+            conversation_url=conversation_url,
+            created_by="claude",
+        )
+    except comments_repo.CommentError as exc:
+        return exc.as_dict()
+    return {"ok": True, "comment_id": out["id"], "version": out["version"]}
+
+
+async def update_comment(
+    comment_id: str,
+    expected_version: int,
+    content: str | None = None,
+    title: str | None = None,
+    status: str | None = None,
+    from_paragraph_id: str | None = None,
+    to_paragraph_id: str | None = None,
+    remove_paragraphs: bool = False,
+) -> dict[str, Any]:
+    """Update a comment with optimistic version control."""
+    user_id = _get_user_id()
+    if not user_id:
+        return {"error": "not authenticated"}
+    cid = (comment_id or "").strip()
+    if not cid:
+        return {"error": "comment_id is required"}
+    if content is not None:
+        too_long = _content_too_long(content)
+        if too_long:
+            return too_long
+    if remove_paragraphs and (from_paragraph_id or to_paragraph_id):
+        return {"error": "remove_paragraphs and paragraph ids exclude each other", "code": "invalid_range"}
+    kwargs: dict[str, Any] = {"expected_version": expected_version, "changed_by": "claude"}
+    if content is not None:
+        kwargs["content"] = content
+    if title is not None:
+        kwargs["title"] = title
+    if status is not None:
+        kwargs["status"] = status.strip()
+    if remove_paragraphs:
+        kwargs["paragraphs"] = None
+    elif (from_paragraph_id or "").strip():
+        kwargs["paragraphs"] = (from_paragraph_id, to_paragraph_id)
+    elif (to_paragraph_id or "").strip():
+        return {"error": "to_paragraph_id needs from_paragraph_id", "code": "invalid_range"}
+    try:
+        return await asyncio.to_thread(comments_repo.update_comment, get_engine(), user_id, cid, **kwargs)
+    except comments_repo.CommentError as exc:
+        return exc.as_dict()
+
+
+async def delete_comment(comment_id: str) -> dict[str, Any]:
+    """Delete a comment (soft delete; versions stay)."""
+    user_id = _get_user_id()
+    if not user_id:
+        return {"error": "not authenticated"}
+    cid = (comment_id or "").strip()
+    if not cid:
+        return {"error": "comment_id is required"}
+    return await asyncio.to_thread(comments_repo.delete_comment, get_engine(), user_id, cid)
 
 
 async def get_protocol(
     source_id: str,
     segment_slug: str,
 ) -> dict[str, Any]:
-    """Read the user's study protocol for a specific chapter/segment.
-
-    Protocols collect notes, questions, and insights per chapter.
-
-    Args:
-        source_id: Book/source ID.
-        segment_slug: Chapter identifier (e.g. segment index or slug).
-    """
+    """Read the user's study protocol for one chapter or lecture."""
     user_id = _get_user_id()
     if not user_id:
         return {"error": "not authenticated"}
-
     sid = (source_id or "").strip()
-    raw_slug = (segment_slug or "").strip()
-    if not sid or not raw_slug:
+    if not sid or not (segment_slug or "").strip():
         return {"error": "source_id and segment_slug are required"}
-
-    engine = get_engine()
-    slug = await asyncio.to_thread(resolve_segment_slug, engine, sid, raw_slug)
-    if not slug:
-        return {"error": f"segment not found: {raw_slug}", "code": "segment_not_found"}
-
-    def _query() -> dict[str, Any] | None:
-        with engine.connect() as conn:
-            proto = conn.execute(
-                text(
-                    """
-                    SELECT id::text AS protocol_id, created_at, updated_at
-                    FROM protocols
-                    WHERE user_id = CAST(:uid AS uuid)
-                      AND source_id = :sid
-                      AND segment_slug = :slug
-                    """
-                ),
-                {"uid": user_id, "sid": sid, "slug": slug},
-            ).mappings().first()
-            if not proto:
-                return None
-
-            entries = conn.execute(
-                text(
-                    """
-                    SELECT
-                        id::text AS entry_id,
-                        paragraph_id::text AS paragraph_id,
-                        entry_type,
-                        content,
-                        created_at
-                    FROM protocol_entries
-                    WHERE protocol_id = CAST(:pid AS uuid)
-                    ORDER BY created_at ASC
-                    """
-                ),
-                {"pid": proto["protocol_id"]},
-            ).mappings().all()
-
-            return {
-                "protocol_id": proto["protocol_id"],
-                "source_id": sid,
-                "segment_slug": slug,
-                "created_at": str(proto["created_at"]),
-                "updated_at": str(proto["updated_at"]),
-                "entries": [
-                    {
-                        "entry_id": e["entry_id"],
-                        "paragraph_id": e["paragraph_id"],
-                        "entry_type": e["entry_type"],
-                        "content": _snippet(e["content"], 500),
-                        "created_at": str(e["created_at"]),
-                    }
-                    for e in entries
-                ],
-            }
-
-    result = await asyncio.to_thread(_query)
-    if result is None:
+    seg = await _resolve_segment(sid, segment_slug)
+    if seg is None:
+        return {"error": f"segment not found: {segment_slug}", "code": "segment_not_found"}
+    seg_index, slug = seg
+    entries = await asyncio.to_thread(comments_repo.list_protocol, get_engine(), user_id, sid, seg_index)
+    if not entries:
         return {"protocol": None, "message": "No protocol found for this chapter."}
-
-    chapter = await asyncio.to_thread(
-        fetch_chapter_citation,
-        engine,
-        str(result["source_id"]),
-        str(result["segment_slug"]),
-    )
-    if chapter:
-        result["chapter_citation"] = chapter
-
-    entry_pids = [
-        str(e["paragraph_id"])
-        for e in result.get("entries", [])
-        if e.get("paragraph_id")
-    ]
-    entry_citations = await asyncio.to_thread(fetch_citations_batch, engine, entry_pids)
-    for entry in result.get("entries", []):
-        pid = entry.get("paragraph_id")
-        if pid and str(pid) in entry_citations:
-            entry["citation"] = entry_citations[str(pid)]
-
+    citations = await _comment_citations(entries)
+    out_entries = []
+    for e in entries:
+        item: dict[str, Any] = {
+            "entry_id": e["entry_id"],
+            "entry_type": e["entry_type"],
+            "content": _snippet(e["content"], 500),
+            "from_paragraph_id": e.get("from_paragraph_id"),
+            "to_paragraph_id": e.get("to_paragraph_id"),
+            "paragraphs": _range_label(e.get("from_paragraph_number"), e.get("to_paragraph_number")),
+            "created_at": str(e["created_at"]),
+        }
+        if e.get("anchor_status") == "lost":
+            item["anchor_status"] = "lost"
+        cit = citations.get(str(e.get("from_paragraph_id")))
+        if cit:
+            item["citation"] = cit
+        out_entries.append(item)
+    result: dict[str, Any] = {
+        "source_id": sid,
+        "segment_slug": slug,
+        "segment_index": seg_index,
+        "entries": out_entries,
+    }
+    if slug:
+        chapter = await asyncio.to_thread(fetch_chapter_citation, get_engine(), sid, slug)
+        if chapter:
+            result["chapter_citation"] = chapter
     return result
-
-
-# ---------------------------------------------------------------------------
-# list_work_texts
-# ---------------------------------------------------------------------------
-
-
-async def list_work_texts(
-    text_type: str | None = None,
-    limit: int = 20,
-) -> list[dict[str, Any]]:
-    """List the user's work texts (notes, drafts, essays).
-
-    Args:
-        text_type: Filter by type (e.g. "note", "essay"). Default: all.
-        limit: Max results (1-50, default 20).
-    """
-    user_id = _get_user_id()
-    if not user_id:
-        return [{"error": "not authenticated"}]
-
-    # limit=0 must clamp to 1 (``limit or 20`` would treat 0 as missing).
-    k = max(1, min(int(limit) if limit is not None else 20, 50))
-
-    def _query() -> list[dict[str, Any]]:
-        params: dict[str, Any] = {"uid": user_id, "lim": k}
-        type_clause = ""
-        if text_type and text_type.strip():
-            type_clause = "AND text_type = :ttype"
-            params["ttype"] = text_type.strip()
-
-        with get_engine().connect() as conn:
-            rows = conn.execute(
-                text(
-                    f"""
-                    SELECT
-                        id,
-                        title,
-                        LEFT(content, 2048) AS content_preview,
-                        text_type,
-                        status,
-                        version,
-                        paragraph_id,
-                        created_by,
-                        created_at,
-                        updated_at
-                    FROM app_notes
-                    WHERE user_id = CAST(:uid AS uuid)
-                      AND deleted_at IS NULL
-                      {type_clause}
-                    ORDER BY updated_at DESC
-                    LIMIT :lim
-                    """
-                ),
-                params,
-            ).mappings().all()
-        return list(rows)
-
-    rows = await asyncio.to_thread(_query)
-    engine = get_engine()
-    anchor_pids = [
-        str(r["paragraph_id"])
-        for r in rows
-        if r.get("paragraph_id")
-    ]
-    anchor_citations = await asyncio.to_thread(fetch_citations_batch, engine, anchor_pids)
-
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        pid = str(row["paragraph_id"]) if row.get("paragraph_id") else None
-        citation = anchor_citations.get(pid) if pid else None
-        display, source = note_display_title(
-            row.get("title"),
-            row.get("content_preview"),
-            citation,
-        )
-        out.append(
-            {
-                "note_id": row["id"],
-                "title": row["title"],
-                "display_title": display,
-                "title_source": source,
-                "text_type": row["text_type"],
-                "status": row["status"],
-                "version": row["version"],
-                "paragraph_id": pid,
-                "created_by": row["created_by"],
-                "updated_at": str(row["updated_at"]),
-            }
-        )
-    return out
-
-
-# ---------------------------------------------------------------------------
-# get_work_text
-# ---------------------------------------------------------------------------
-
-
-async def get_work_text(note_id: str) -> dict[str, Any]:
-    """Read a specific work text by its ID.
-
-    Returns title, content, version, and metadata.
-
-    Args:
-        note_id: The note ID.
-    """
-    user_id = _get_user_id()
-    if not user_id:
-        return {"error": "not authenticated"}
-
-    nid = (note_id or "").strip()
-    if not nid:
-        return {"error": "note_id is required"}
-
-    def _query() -> dict[str, Any] | None:
-        with get_engine().connect() as conn:
-            row = conn.execute(
-                text(
-                    """
-                    SELECT
-                        id,
-                        title,
-                        content,
-                        text_type,
-                        status,
-                        version,
-                        paragraph_id,
-                        conversation_url,
-                        created_by,
-                        created_at,
-                        updated_at
-                    FROM app_notes
-                    WHERE id = :nid
-                      AND user_id = CAST(:uid AS uuid)
-                      AND deleted_at IS NULL
-                    """
-                ),
-                {"nid": nid, "uid": user_id},
-            ).mappings().first()
-        if not row:
-            return None
-        return dict(row)
-
-    result = await asyncio.to_thread(_query)
-    if result is None:
-        return {"error": "note not found"}
-
-    engine = get_engine()
-    pid = str(result["paragraph_id"]) if result.get("paragraph_id") else None
-    citation = None
-    if pid:
-        citation = await asyncio.to_thread(fetch_citation, engine, pid)
-
-    display, source = note_display_title(
-        result.get("title"),
-        result.get("content"),
-        citation,
-    )
-    payload: dict[str, Any] = {
-        "note_id": result["id"],
-        "title": result["title"],
-        "display_title": display,
-        "title_source": source,
-        "content": _mcp_text(result.get("content")),
-        "text_type": result["text_type"],
-        "status": result["status"],
-        "version": result["version"],
-        "paragraph_id": pid,
-        "conversation_url": result["conversation_url"],
-        "created_by": result["created_by"],
-        "created_at": str(result["created_at"]),
-        "updated_at": str(result["updated_at"]),
-        "text_return_url": text_return_url(str(result["id"])),
-    }
-    if citation:
-        payload["citation"] = citation
-    return payload
-
-
-# ---------------------------------------------------------------------------
-# create_work_text (Step 13)
-# ---------------------------------------------------------------------------
-
-
-async def create_work_text(
-    title: str,
-    content: str,
-    text_type: str = "note",
-    paragraph_id: str | None = None,
-    conversation_url: str | None = None,
-) -> dict[str, Any]:
-    """Create a new work text (note, draft, essay).
-
-    Returns the new note_id and version on success.
-
-    Args:
-        title: Title of the work text.
-        content: The text content.
-        text_type: Type of text: "note", "essay", "draft". Default: "note".
-        paragraph_id: Optional paragraph UUID to link this note to.
-        conversation_url: Optional URL of the conversation that created this.
-    """
-    raw_token = _get_raw_token()
-    if not raw_token:
-        return {"error": "not authenticated"}
-
-    too_long = _content_too_long(content)
-    if too_long:
-        return too_long
-
-    note_id = str(uuid.uuid4())
-    params: dict[str, Any] = {
-        "p_id": note_id,
-        "p_title": title.strip(),
-        "p_content": content,
-        "p_text_type": text_type.strip() or "note",
-        "p_created_by": "claude",
-    }
-    if paragraph_id and paragraph_id.strip():
-        params["p_paragraph_id"] = paragraph_id.strip()
-    if conversation_url and conversation_url.strip():
-        params["p_conversation_url"] = conversation_url.strip()
-
-    return await _supabase_rpc("create_note", params, raw_token)
-
-
-# ---------------------------------------------------------------------------
-# update_work_text (Step 13)
-# ---------------------------------------------------------------------------
-
-
-async def update_work_text(
-    note_id: str,
-    content: str,
-    expected_version: int,
-    title: str | None = None,
-    status: str | None = None,
-) -> dict[str, Any]:
-    """Update an existing work text with optimistic version control.
-
-    Returns {ok, new_version} on success, or {error: "conflict", current_version,
-    current_content, current_title} if the version has changed since last read.
-    Always read the note first with get_work_text to get the current version.
-
-    Args:
-        note_id: The note ID to update.
-        content: The new content.
-        expected_version: The version you read (from get_work_text). Must match.
-        title: Optional new title (keeps current if omitted).
-        status: Optional new status: "draft" or "final" (keeps current if omitted).
-    """
-    raw_token = _get_raw_token()
-    if not raw_token:
-        return {"error": "not authenticated"}
-
-    nid = (note_id or "").strip()
-    if not nid:
-        return {"error": "note_id is required"}
-
-    too_long = _content_too_long(content)
-    if too_long:
-        return too_long
-
-    params: dict[str, Any] = {
-        "p_id": nid,
-        "p_content": content,
-        "p_expected_version": expected_version,
-        "p_changed_by": "claude",
-    }
-    if title is not None:
-        params["p_title"] = title.strip()
-    if status is not None:
-        params["p_status"] = status.strip()
-
-    return await _supabase_rpc("save_note", params, raw_token)
-
-
-# ---------------------------------------------------------------------------
-# append_to_protocol (Step 13)
-# ---------------------------------------------------------------------------
 
 
 async def append_to_protocol(
@@ -2305,181 +2126,81 @@ async def append_to_protocol(
     segment_slug: str,
     entry_type: str,
     content: str,
-    paragraph_id: str | None = None,
+    from_paragraph_id: str | None = None,
+    to_paragraph_id: str | None = None,
     conversation_url: str | None = None,
 ) -> dict[str, Any]:
-    """Append a note/question/insight to the user's study protocol for a chapter.
-
-    Creates the protocol if it does not exist yet.
-
-    Args:
-        source_id: Book/source ID.
-        segment_slug: Chapter identifier (segment index or slug).
-        entry_type: Type of entry: "note", "question", "insight", "summary".
-        content: The entry text.
-        paragraph_id: Optional paragraph UUID this entry refers to.
-        conversation_url: Optional URL of the conversation.
-    """
+    """Append an entry to the user's study protocol for one chapter or lecture."""
     user_id = _get_user_id()
     if not user_id:
         return {"error": "not authenticated"}
-
     sid = (source_id or "").strip()
-    raw_slug = (segment_slug or "").strip()
     etype = (entry_type or "").strip()
-    if not sid or not raw_slug or not etype:
+    if not sid or not (segment_slug or "").strip() or not etype:
         return {"error": "source_id, segment_slug, and entry_type are required"}
-
-    engine = get_engine()
-    slug = await asyncio.to_thread(resolve_segment_slug, engine, sid, raw_slug)
-    if not slug:
-        return {"error": f"segment not found: {raw_slug}", "code": "segment_not_found"}
-
-    def _write() -> dict[str, Any]:
-        with engine.connect() as conn:
-            # Upsert protocol
-            row = conn.execute(
-                text(
-                    """
-                    INSERT INTO protocols (user_id, source_id, segment_slug)
-                    VALUES (CAST(:uid AS uuid), :sid, :slug)
-                    ON CONFLICT (user_id, source_id, segment_slug)
-                    DO UPDATE SET updated_at = now()
-                    RETURNING id::text AS protocol_id
-                    """
-                ),
-                {"uid": user_id, "sid": sid, "slug": slug},
-            ).mappings().first()
-
-            if not row:
-                return {"error": "failed to create protocol"}
-
-            protocol_id = row["protocol_id"]
-
-            # Insert entry
-            params: dict[str, Any] = {
-                "pid": protocol_id,
-                "etype": etype,
-                "content": content,
-            }
-            pid_col = "NULL"
-            conv_col = "NULL"
-            if paragraph_id and paragraph_id.strip():
-                params["para_id"] = paragraph_id.strip()
-                pid_col = "CAST(:para_id AS uuid)"
-            if conversation_url and conversation_url.strip():
-                params["conv_url"] = conversation_url.strip()
-                conv_col = ":conv_url"
-
-            entry = conn.execute(
-                text(
-                    f"""
-                    INSERT INTO protocol_entries
-                        (protocol_id, paragraph_id, entry_type, content, conversation_url)
-                    VALUES
-                        (CAST(:pid AS uuid), {pid_col}, :etype, :content, {conv_col})
-                    RETURNING id::text AS entry_id
-                    """
-                ),
-                params,
-            ).mappings().first()
-
-            conn.commit()
-
-            return {
-                "ok": True,
-                "protocol_id": protocol_id,
-                "entry_id": entry["entry_id"] if entry else None,
-            }
-
-    return await asyncio.to_thread(_write)
-
-
-# ---------------------------------------------------------------------------
-# get_handoff (Step 13)
-# ---------------------------------------------------------------------------
+    if not (content or "").strip():
+        return {"error": "content is required", "code": "missing_field"}
+    too_long = _content_too_long(content)
+    if too_long:
+        return too_long
+    seg = await _resolve_segment(sid, segment_slug)
+    if seg is None:
+        return {"error": f"segment not found: {segment_slug}", "code": "segment_not_found"}
+    try:
+        return await asyncio.to_thread(
+            comments_repo.append_protocol,
+            get_engine(),
+            user_id,
+            source_id=sid,
+            segment_index=seg[0],
+            entry_type=etype,
+            content=content,
+            from_paragraph_id=from_paragraph_id,
+            to_paragraph_id=to_paragraph_id,
+            conversation_url=conversation_url,
+        )
+    except comments_repo.CommentError as exc:
+        return exc.as_dict()
 
 
 async def get_handoff(handoff_id: str) -> dict[str, Any]:
-    """Retrieve a handoff by its short ID.
-
-    A handoff transfers context from the app to Claude: marked text, a user
-    question, and the paragraph reference. If the handoff has expired, returns
-    what is still available (paragraph_id) with an explanation.
-
-    Args:
-        handoff_id: The 5-character handoff ID (from the app deep link).
-    """
+    """Retrieve a handoff (web -> Claude) by its short ID."""
     user_id = _get_user_id()
     if not user_id:
         return {"error": "not authenticated"}
-
     hid = (handoff_id or "").strip()
     if not hid:
         return {"error": "handoff_id is required"}
-
-    def _query() -> dict[str, Any] | None:
-        with get_engine().connect() as conn:
-            row = conn.execute(
-                text(
-                    """
-                    SELECT
-                        id,
-                        paragraph_id,
-                        source_id,
-                        segment_slug,
-                        marked_text,
-                        user_question,
-                        return_url,
-                        created_at,
-                        expires_at,
-                        expires_at < now() AS is_expired
-                    FROM handoffs
-                    WHERE id = :hid
-                      AND user_id = CAST(:uid AS uuid)
-                    """
-                ),
-                {"hid": hid, "uid": user_id},
-            ).mappings().first()
-        if not row:
-            return None
-        return dict(row)
-
-    result = await asyncio.to_thread(_query)
-    if result is None:
+    row = await asyncio.to_thread(comments_repo.get_handoff, get_engine(), user_id, hid)
+    if row is None:
         return {"error": "handoff not found"}
-
-    engine = get_engine()
-    paragraph_id = (
-        str(result["paragraph_id"]) if result.get("paragraph_id") else None
-    )
+    from_pid = row.get("from_paragraph_id")
     citation = None
-    if paragraph_id:
-        citation = await asyncio.to_thread(fetch_citation, engine, paragraph_id)
-
-    if result.get("is_expired"):
+    if from_pid:
+        citation = await asyncio.to_thread(fetch_citation, get_engine(), str(from_pid))
+    if row.get("is_expired"):
         out: dict[str, Any] = {
             "expired": True,
             "message": "Diese Uebergabe ist abgelaufen. Du kannst den Absatz aber noch direkt lesen.",
         }
-        if paragraph_id:
-            out["paragraph_id"] = paragraph_id
+        for key in ("from_paragraph_id", "to_paragraph_id", "comment_id", "user_question"):
+            if row.get(key):
+                out[key] = row[key]
         if citation:
             out["citation"] = citation
-        if result.get("user_question"):
-            out["user_question"] = result["user_question"]
         return out
-
     payload: dict[str, Any] = {
-        "handoff_id": result["id"],
-        "paragraph_id": paragraph_id,
-        "source_id": result["source_id"],
-        "segment_slug": result["segment_slug"],
-        "marked_text": result["marked_text"],
-        "user_question": result["user_question"],
-        "return_url": result["return_url"],
-        "created_at": str(result["created_at"]),
-        "expires_at": str(result["expires_at"]),
+        "handoff_id": row["id"],
+        "source_id": row.get("source_id"),
+        "segment_index": row.get("segment_index"),
+        "from_paragraph_id": from_pid,
+        "to_paragraph_id": row.get("to_paragraph_id"),
+        "comment_id": row.get("comment_id"),
+        "marked_text": row.get("marked_text"),
+        "user_question": row.get("user_question"),
+        "return_url": row.get("return_url"),
+        "created_at": str(row["created_at"]),
+        "expires_at": str(row["expires_at"]),
     }
     if citation:
         payload["citation"] = citation
