@@ -1,4 +1,4 @@
-import { accessToken } from "./supabase";
+import { accessToken, saveSession, type WebSession } from "./auth";
 import type { Chapter, Comment, Corpus, Author, ProtocolEntry, SeriesPageData } from "./types";
 
 const BASE = ((import.meta.env.VITE_API_BASE as string | undefined) || "").replace(/\/$/, "");
@@ -22,6 +22,7 @@ async function call<T>(method: string, path: string, body?: unknown, auth = fals
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 401 && auth) saveSession(null); // session ended on the server
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -37,7 +38,11 @@ const q = (params: Record<string, string | number | undefined | null>) =>
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
     .join("&");
 
+export type LoginResult = WebSession & { return_path: string | null };
+
 export const api = {
+  loginExchange: (code: string) => call<LoginResult>("POST", "/login/exchange", { code }),
+  logout: () => call<void>("POST", "/logout", undefined, true),
   chapter: (sourceId: string, segment?: string) => call<Chapter>("GET", "/chapter" + q({ source_id: sourceId, segment })),
   chapterOfParagraph: (paragraphId: string) => call<Chapter>("GET", "/chapter" + q({ paragraph_id: paragraphId })),
   corpus: () => call<Corpus>("GET", "/corpus"),

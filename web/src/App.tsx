@@ -1,41 +1,36 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import type { Session } from "@supabase/supabase-js";
-import { AuthContext, supabase } from "./lib/supabase";
+import { AuthContext, loadSession, onSessionChange, type AuthState } from "./lib/auth";
 import { ToastProvider } from "./lib/toast";
 import { api } from "./lib/api";
 import { readHref } from "./lib/format";
-import { rememberLinkAccount } from "./lib/account";
 import StartPage from "./pages/StartPage";
 import AuthorPage from "./pages/AuthorPage";
 import SeriesPage from "./pages/SeriesPage";
-import LoginPage from "./pages/LoginPage";
+import LoginPage, { LinkLoginPage } from "./pages/ClaudeLogin";
 import ReaderPage from "./reader/ReaderPage";
 
 /** /p/<paragraph_id>: find the chapter of a paragraph and open it there. */
 function PassageRedirect() {
   const { paragraphId = "" } = useParams();
   const navigate = useNavigate();
-  const hint = new URLSearchParams(window.location.search).get("a");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     api.chapterOfParagraph(paragraphId)
-      .then((ch) => {
-        rememberLinkAccount(hint);
-        navigate(readHref(ch.source_id, ch.segment_index, paragraphId), { replace: true });
-      })
+      .then((ch) => navigate(readHref(ch.source_id, ch.segment_index, paragraphId), { replace: true }))
       .catch(() => setError("Dieser Absatz existiert nicht oder wurde entfernt."));
-  }, [paragraphId, navigate, hint]);
+  }, [paragraphId, navigate]);
   return <div className={error ? "error-box" : "loading"}>{error ?? "Lade …"}</div>;
 }
 
 export default function App() {
-  const [auth, setAuth] = useState<{ session: Session | null; ready: boolean }>({ session: null, ready: !supabase });
+  const [auth, setAuth] = useState<AuthState>(() => ({ session: loadSession(), ready: true }));
   useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setAuth({ session: data.session, ready: true }));
-    const { data } = supabase.auth.onAuthStateChange((_e, session) => setAuth({ session, ready: true }));
-    return () => data.subscription.unsubscribe();
+    const off = onSessionChange((session) => setAuth({ session, ready: true }));
+    // Signed in or out in another tab.
+    const onStorage = (e: StorageEvent) => { if (e.key === "philoWebSession") setAuth({ session: loadSession(), ready: true }); };
+    window.addEventListener("storage", onStorage);
+    return () => { off(); window.removeEventListener("storage", onStorage); };
   }, []);
 
   return (
@@ -50,6 +45,7 @@ export default function App() {
             <Route path="/p/:paragraphId" element={<PassageRedirect />} />
             <Route path="/passage/:paragraphId" element={<PassageRedirect />} />
             <Route path="/anmelden" element={<LoginPage />} />
+            <Route path="/anmelden/link" element={<LinkLoginPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

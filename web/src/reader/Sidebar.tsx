@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { Link } from "react-router-dom";
+import { ClaudeLoginButton } from "../pages/ClaudeLogin";
 import "@github/markdown-toolbar-element";
 import type { Comment, Paragraph, ProtocolEntry } from "../lib/types";
 import { firstWords, fmtDate, rangeLabel } from "../lib/format";
@@ -32,7 +32,7 @@ type ListProps = {
   renaming: string | null;
   confirmDelete: string | null;
   signedIn: boolean;
-  loginHref: string;
+  loginReturn: string;
   wholeLabel: string;
   onJump: (n: number) => void;
   onOpen: (c: Comment) => void;
@@ -62,8 +62,8 @@ export function CommentList(props: ListProps) {
     return (
       <div className="panel" id="panel-list" ref={panel}>
         <p className="signin-hint">
-          Kommentare und Protokoll sind persönlich. <Link to={props.loginHref}>Anmelden</Link> mit demselben Konto wie
-          beim Philo-Connector.
+          Kommentare und Protokoll gehören zu deinem Philo-Konto.<br />
+          <ClaudeLoginButton compact returnPath={props.loginReturn} /> – Philo schickt dir dort einen Anmeldelink.
         </p>
       </div>
     );

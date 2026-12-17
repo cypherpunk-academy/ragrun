@@ -1,7 +1,6 @@
 """Build uniform citation (Beleg) objects for MCP tool responses."""
 from __future__ import annotations
 
-import hashlib
 import re
 from typing import Any
 
@@ -18,36 +17,14 @@ _FIRST_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 _CONTENT_PREVIEW_CHARS = 2048
 
 
-def account_hint(user_id: str | None) -> str:
-    """Short, non-reversible marker of a user (no e-mail, no raw id) for links.
-
-    The web app compares it with its signed-in user and warns when a link from
-    Claude belongs to another account. The same formula lives in web/src/lib/account.ts.
-    """
-    uid = (user_id or "").strip().lower()
-    if not uid:
-        return ""
-    return hashlib.sha256(f"philo-account:{uid}".encode()).hexdigest()[:10]
-
-
-def _current_mcp_user_id() -> str | None:
-    try:
-        from mcp.server.auth.middleware.auth_context import get_access_token
-    except ImportError:  # pragma: no cover
-        return None
-    token = get_access_token()
-    return token.subject if token is not None else None
-
-
-def passage_return_url(paragraph_id: str, user_id: str | None = None) -> str:
+def passage_return_url(paragraph_id: str) -> str:
     pid = (paragraph_id or "").strip()
     if not pid:
         return ""
     base = (settings.mcp_base_url or "").strip().rstrip("/")
     if not base:
         return ""
-    hint = account_hint(user_id or _current_mcp_user_id())
-    return f"{base}/passage/{pid}" + (f"?a={hint}" if hint else "")
+    return f"{base}/passage/{pid}"
 
 
 def text_return_url(note_id: str) -> str:

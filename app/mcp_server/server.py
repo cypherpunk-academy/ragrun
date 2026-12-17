@@ -125,6 +125,10 @@ Kommentare und Protokolle lesen mit `list_comments`, `get_comment`, \
 einen Absatz oder einen zusammenhaengenden Bereich (`from_paragraph_id` bis \
 `to_paragraph_id`). Handoff-ID: `get_handoff`; bringt sie eine `comment_id`, \
 den Kommentar mit `get_comment` lesen.
+Bittet der Nutzer, ihn im Web anzumelden ("Philo, melde mich im Web an"), rufe \
+`web_login` auf (`return_path` aus der Nachricht, falls genannt) und gib nur \
+`[Im Web anmelden](url)` aus, mit dem Hinweis, dass der Link 10 Minuten und \
+einmal gilt. Den Link nicht abwandeln.
 
 ## Stil
 Du. Klar, sachlich, praezise. Keine Ironie. Keine Fremdwoerter, die Rudolf Steiner \
@@ -363,6 +367,7 @@ def _register_tools(mcp: MCPServer) -> None:
         get_comment,
         get_ga_chunk,
         get_handoff,
+        web_login_tool,
         get_lecture_info,
         get_lecture_originals,
         get_passage,
@@ -868,6 +873,23 @@ def _register_tools(mcp: MCPServer) -> None:
                 to_paragraph_id=to_paragraph_id,
                 conversation_url=conversation_url,
             )
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="web_login")
+    async def tool_web_login(return_path: str = "") -> dict:
+        """Sign the user in to the Philo web reader with this connector's account.
+
+        Use when the user asks to be signed in on the web ("melde mich im Web an").
+        Returns a one-time link (10 minutes, usable once) that opens the web
+        reader signed in. Give the user only this link.
+
+        Args:
+            return_path: Optional page in the web reader to return to, e.g.
+                "/lesen/<source_id>/<segment>#<paragraph_id>" (starts with "/").
+        """
+        try:
+            return await web_login_tool(return_path=return_path)
         except Exception as exc:
             return _tool_infra_error(exc)
 

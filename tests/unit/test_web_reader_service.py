@@ -126,35 +126,3 @@ def test_passage_link_redirects_to_the_web_app(monkeypatch):
     res = TestClient(app).get("/passage/004ceb5f-20dd-4291-95f5-0ca1a07d3abc", follow_redirects=False)
     assert res.status_code == 302
     assert res.headers["location"] == "http://localhost:5173/p/004ceb5f-20dd-4291-95f5-0ca1a07d3abc"
-
-
-def test_account_hint_is_short_stable_and_case_insensitive():
-    from app.mcp_server.citation import account_hint
-
-    h = account_hint("288A9BE5-F0FA-4483-AA76-2F7550EFA1F8")
-    assert h == account_hint("288a9be5-f0fa-4483-aa76-2f7550efa1f8") and len(h) == 10
-    assert account_hint("383260ba-8f7a-4428-b4f8-e2eafef7a216") != h
-    assert account_hint(None) == ""
-
-
-def test_passage_return_url_carries_the_account_hint(monkeypatch):
-    from app.config import settings
-    from app.mcp_server.citation import account_hint, passage_return_url
-
-    monkeypatch.setattr(settings, "mcp_base_url", "https://api.example")
-    uid = "288a9be5-f0fa-4483-aa76-2f7550efa1f8"
-    assert passage_return_url("p1", uid) == f"https://api.example/passage/p1?a={account_hint(uid)}"
-    assert passage_return_url("p1") == "https://api.example/passage/p1"  # no MCP user: no hint
-
-
-def test_passage_redirect_passes_the_account_hint_on(monkeypatch):
-    from fastapi import FastAPI
-
-    from app.api import deep_links
-    from app.config import settings
-
-    monkeypatch.setattr(settings, "web_app_base_url", "http://localhost:5173")
-    app = FastAPI()
-    app.include_router(deep_links.router)
-    res = TestClient(app).get("/passage/p1?a=ab12cd34ef", follow_redirects=False)
-    assert res.headers["location"] == "http://localhost:5173/p/p1?a=ab12cd34ef"

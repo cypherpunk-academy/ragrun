@@ -122,7 +122,7 @@ def _render_fallback(chapter: dict[str, Any], paragraph_id: str) -> str:
 
 
 @router.get("/passage/{paragraph_id}", response_model=None)
-async def passage_fallback(paragraph_id: str, a: str | None = None) -> HTMLResponse | RedirectResponse:
+async def passage_fallback(paragraph_id: str) -> HTMLResponse | RedirectResponse:
     """Public fallback (or 302 to corpus.*) for a passage deep link."""
     pid = paragraph_id.strip()
     if not pid:
@@ -131,10 +131,7 @@ async def passage_fallback(paragraph_id: str, a: str | None = None) -> HTMLRespo
     web_base = (settings.web_app_base_url or "").strip().rstrip("/")
     if web_base:
         # The web app resolves the paragraph itself (/p/<id> -> chapter, scrolled to it).
-        # `a`: account hint of the Claude user (see citation.account_hint), passed through.
-        hint = "".join(ch for ch in (a or "") if ch.isalnum())[:16]
-        query = f"?a={hint}" if hint else ""
-        return RedirectResponse(url=f"{web_base}/p/{quote(pid, safe='')}{query}", status_code=302)
+        return RedirectResponse(url=f"{web_base}/p/{quote(pid, safe='')}", status_code=302)
 
     chapter = await asyncio.to_thread(
         load_chapter_for_paragraph, get_engine(), pid

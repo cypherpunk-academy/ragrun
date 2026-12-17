@@ -55,13 +55,10 @@ a.work-title { color: inherit; text-decoration: none; }
 @media (max-width: 520px) { .lecture-list a { grid-template-columns: 1fr; gap: 0.15rem; } }
 
 /* Sign-in */
-.login { display: flex; flex-direction: column; gap: 0.9rem; max-width: 26rem; }
-.login input {
-  font: 1.1rem var(--font-family); padding: 0.5rem 0.75rem; border-radius: 8px; color: var(--foreground);
-  border: 1px solid var(--card-border); background: var(--background);
-}
-.login .row { display: flex; gap: 0.5rem; align-items: center; }
-.login .error { color: #b3261e; font: 0.9rem var(--ui-font); }
-.login .hint { color: var(--muted); font-size: 0.95em; }
+.login-page p { max-width: 34rem; }
+.login-page .error { color: #b3261e; font: 0.95rem var(--ui-font); }
+.claude-login { display: inline-flex; gap: 0.9rem; align-items: center; flex-wrap: wrap; }
+.link-button { border: 0; background: transparent; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }
+.link-button.small { font: 0.85rem var(--ui-font); color: var(--muted); text-decoration: underline; text-underline-offset: 0.15em; }
 .user-line { font: 0.85rem var(--ui-font); color: var(--muted); display: flex; gap: 0.6rem; align-items: center; }
 .user-line button { border: 0; background: transparent; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }

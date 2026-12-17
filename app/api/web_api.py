@@ -1,8 +1,10 @@
 """REST API for the web reader (plan suche-lesen-web §2, step 8).
 
 Public (no login): chapter/lecture text, corpus, author and series pages.
-Signed in (Supabase access token as `Authorization: Bearer …`, same check as the MCP):
-comments, protocol, handoffs. Reads and writes the same tables as the MCP tools,
+Signed in (`Authorization: Bearer <web session token>`): comments, protocol,
+handoffs. The session comes from a one-time code that the MCP tool web_login
+puts into a link ("Mit Claude anmelden", app/services/web_login.py); a Supabase
+access token is still accepted (developer tools, tests). Reads and writes the same tables as the MCP tools,
 through app/services/comments_repository.py.
 """
 from __future__ import annotations
@@ -11,16 +13,42 @@ import asyncio
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from app.api.auth import AuthUser, get_current_user
+from app.api.auth import AuthUser, parse_bearer_token
 from app.db.session import get_engine
 from app.services import comments_repository as repo
+from app.services import web_login
 from app.services import web_reader_service as reader
 
 router = APIRouter(prefix="/web", tags=["web"])
 
-CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
+_bearer = HTTPBearer(auto_error=False)
+
+
+async def get_web_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> AuthUser:
+    """Web session token (from web_login), or a Supabase access token (JWT)."""
+    unauthorized = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Nicht angemeldet",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise unauthorized
+    token = credentials.credentials
+    if token.count(".") == 2:
+        return parse_bearer_token(token)
+    row = await asyncio.to_thread(web_login.session_user, get_engine(), token)
+    if row is None:
+        raise unauthorized
+    return AuthUser(user_id=row["user_id"], email=row["email"], raw_token=token,
+                    client_id=row["client_name"])
+
+
+CurrentUser = Annotated[AuthUser, Depends(get_web_user)]
 
 _PUBLIC_CACHE = "public, max-age=300"
 
@@ -98,7 +126,30 @@ async def get_series(series_id: str, response: Response) -> dict[str, Any]:
 
 @router.get("/me")
 async def me(user: CurrentUser) -> dict[str, Any]:
-    return {"user_id": user.user_id, "email": user.email}
+    return {"user_id": user.user_id, "email": user.email, "client_name": user.client_id}
+
+
+class LoginExchange(BaseModel):
+    code: str = Field(..., max_length=100)
+
+
+@router.post("/login/exchange")
+async def login_exchange(body: LoginExchange) -> dict[str, Any]:
+    """Trade a one-time code from web_login for a web session (30 days)."""
+    out = await asyncio.to_thread(web_login.exchange_code, get_engine(), body.code)
+    if out is None:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="Der Anmeldelink ist abgelaufen oder wurde schon benutzt.",
+        )
+    return out
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(user: CurrentUser) -> Response:
+    if user.raw_token.count(".") != 2:
+        await asyncio.to_thread(web_login.revoke_session, get_engine(), user.raw_token)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 class CommentCreate(BaseModel):

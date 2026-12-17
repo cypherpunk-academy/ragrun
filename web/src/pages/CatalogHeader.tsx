@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
-import { useAuth, supabase } from "../lib/supabase";
+import { saveSession, useAuth } from "../lib/auth";
+import { api } from "../lib/api";
+import { ClaudeLoginButton } from "./ClaudeLogin";
 
 export default function CatalogHeader({ children }: { children?: ReactNode }) {
   const { session } = useAuth();
@@ -15,11 +17,11 @@ export default function CatalogHeader({ children }: { children?: ReactNode }) {
       <div className="user-line">
         {session ? (
           <>
-            <span>{session.user.email}</span>
-            <button onClick={() => supabase?.auth.signOut()}>Abmelden</button>
+            <span>{session.email}</span>
+            <button onClick={() => api.logout().catch(() => undefined).finally(() => saveSession(null))}>Abmelden</button>
           </>
         ) : (
-          <Link to="/anmelden" style={{ color: "var(--accent)" }}>Anmelden</Link>
+          <ClaudeLoginButton compact />
         )}
       </div>
     </header>

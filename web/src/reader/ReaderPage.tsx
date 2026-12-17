@@ -3,8 +3,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { citationOf, firstWords, rangeLabel } from "../lib/format";
 import { getClient } from "../lib/settings";
-import { supabase, useAuth } from "../lib/supabase";
-import { useAccountMismatch } from "../lib/useAccountMismatch";
+import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import type { Chapter, Comment, ProtocolEntry } from "../lib/types";
 import { usePageClass } from "../lib/usePageClass";
@@ -36,9 +35,7 @@ export default function ReaderPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { session, ready } = useAuth();
-  const { mismatch, dismiss: acceptAccount } = useAccountMismatch();
-  // Wrong account for this link: behave as signed out for everything personal.
-  const signedIn = !!session && !mismatch;
+  const signedIn = !!session;
 
   const [chapter, setChapter] = useState<Chapter | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -65,7 +62,8 @@ export default function ReaderPage() {
   const isLecture = chapter?.source_type === "lecture";
   const wholeLabel = isLecture ? "Ganzer Vortrag" : "Ganzes Kapitel";
   const citation = chapter ? citationOf(chapter) : "";
-  const loginHref = `/anmelden?next=${encodeURIComponent(location.pathname + location.hash)}`;
+  const loginReturn = location.pathname + location.hash;
+  const loginHref = `/anmelden?next=${encodeURIComponent(loginReturn)}`;
 
   // ---- loading ---------------------------------------------------------
   useEffect(() => {
@@ -184,7 +182,6 @@ export default function ReaderPage() {
   const targetN = () => currentN ?? viewN ?? paragraphs[0]?.number ?? 1;
   const requireLogin = () => {
     if (signedIn) return false;
-    if (mismatch) { toast("Erst das Konto klären (Hinweis oben)."); return true; }
     toast("Dafür bitte anmelden.");
     navigate(loginHref);
     return true;
@@ -377,20 +374,6 @@ export default function ReaderPage() {
                     onToggleSidebar={() => setSidebarOpen((o) => !o)} menuOpen={!!menu}
                     onMenu={(x, y) => setMenu(menu ? null : { x, y, sel: null })} />
 
-      {mismatch && session && (
-        <div className="account-banner" role="alert">
-          <span>
-            Dieser Link kommt aus Claude mit einem <b>anderen Philo-Konto</b> als dem hier angemeldeten
-            ({session.user.email}). Kommentare, Protokoll und Übergaben sind gesperrt, damit nichts im falschen Konto landet.
-          </span>
-          <span className="account-banner-actions">
-            <button className="btn primary" onClick={async () => { await supabase?.auth.signOut(); navigate(loginHref); }}>
-              Abmelden und anders anmelden
-            </button>
-            <button className="btn" onClick={acceptAccount}>Mit diesem Konto weiter</button>
-          </span>
-        </div>
-      )}
       <aside className="sidebar" ref={sidebarRef} aria-label="Kommentare und Bearbeiten">
         <div className="tabs" role="tablist">
           <button className="tab" role="tab" aria-selected={tab === "list"} title="Kommentare" onClick={() => setTab("list")}>
@@ -406,7 +389,7 @@ export default function ReaderPage() {
         </div>
         {tab === "list" && (
           <CommentList paragraphs={paragraphs} comments={comments} currentN={currentN} viewN={viewN} openId={openId}
-                       renaming={renaming} confirmDelete={confirmDelete} signedIn={signedIn} loginHref={loginHref}
+                       renaming={renaming} confirmDelete={confirmDelete} signedIn={signedIn} loginReturn={loginReturn}
                        wholeLabel={wholeLabel} onJump={jumpTo} onOpen={openComment}
                        onCardMenu={(e, c, key) => {
                          setMenu(null);

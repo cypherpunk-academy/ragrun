@@ -7,7 +7,6 @@ Vite + React + TypeScript, Styles aus `app/reader/assets/book.css` und dem Proto
 ## Lokal starten (gegen den Dev-Server)
 
 ```bash
-cp .env.example .env.local      # VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY des Dev-Projekts eintragen
 npm install
 npm run dev                     # http://localhost:5173
 ```
@@ -15,7 +14,10 @@ npm run dev                     # http://localhost:5173
 Der Dev-Server leitet `/web` an `RAGRUN_DEV_API` weiter (Standard `http://localhost:8000`,
 der Docker-Container `ragrun-api`). Lokal ist deshalb keine CORS-Einstellung nötig.
 
-Anmelden: E-Mail-Code über Supabase, dasselbe Konto wie beim Philo-Connector.
+Anmelden: „Mit Claude anmelden“ öffnet Claude mit der Nachricht „Philo, melde mich im Web an“.
+Philo ruft das MCP-Tool `web_login` und antwortet mit einem Einmal-Link (10 Minuten), der hier
+unter `/anmelden/link?c=…` eine Web-Sitzung (30 Tage) anlegt. Es gilt das Konto des Connectors.
+Der Server braucht dafür `RAGRUN_WEB_APP_BASE_URL` (lokal `http://localhost:5173`).
 
 ## Seiten
 
@@ -26,7 +28,8 @@ Anmelden: E-Mail-Code über Supabase, dasselbe Konto wie beim Philo-Connector.
 | `/reihe/<id>` | Vortragsreihe (Slug von `reihe`) oder Buch (`source_id`) |
 | `/lesen/<source_id>/<segment_index>#<paragraph_id>` | Leseansicht |
 | `/p/<paragraph_id>` | Sprung zu einem Absatz |
-| `/anmelden` | Anmeldung |
+| `/anmelden` | Anmeldung über Claude |
+| `/anmelden/link?c=…&r=…` | Einmal-Link aus `web_login` |
 
 ## Prüfen
 
