@@ -368,3 +368,18 @@ html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
   .book-header-line > span:has(> .book-header-author) { display: none; }
   .book-header-line > span:has(> .book-header-author) + span > .book-header-sep { display: none; }
 }
+
+/* Markdown in comments and protocol entries */
+.md { text-align: left; hyphens: auto; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md blockquote, .md pre { margin: 0.35em 0; }
+.md h1, .md h2, .md h3, .md h4 { margin: 0.5em 0 0.2em; font: 600 1.02rem/1.3 var(--font-family); }
+.md ul, .md ol { padding-left: 1.3em; }
+.md blockquote { padding-left: 0.7em; border-left: 3px solid var(--card-border); color: color-mix(in srgb, var(--foreground) 75%, transparent); }
+.md code { font: 0.88em ui-monospace, monospace; background: var(--surface-2); padding: 0 0.2em; border-radius: 3px; }
+.md pre { overflow-x: auto; background: var(--surface-2); padding: 0.4em 0.6em; border-radius: 6px; }
+.md a { color: var(--accent); }
+.card-text.md { display: block; -webkit-line-clamp: unset; max-height: 2.75em; overflow: hidden; position: relative; }
+.card.is-expanded .card-text.md { max-height: none; }
+.card.is-expanded { cursor: default; }

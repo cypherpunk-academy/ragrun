@@ -280,3 +280,11 @@ def test_instructions_use_the_reader_context():
 
     text = _build_mcp_server().instructions
     assert "Philo-Leser in diesem Gespraech" in text and "allgemein antworten" in text
+
+
+def test_instructions_write_comments_through_philo():
+    from app.mcp_server.server import _build_mcp_server
+
+    text = _build_mcp_server().instructions
+    assert "create_comment(from_paragraph_id=<markierter Absatz>" in text
+    assert "lass uns ueber diese Stelle" not in text

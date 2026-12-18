@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { citationOf, readHref } from "../lib/format";
 import type { NavEntry, Paragraph } from "../lib/types";
 import { app, fetchChapter, webLoginUrl, type HostContext, type OpenResult, type ReaderChapter } from "./bridge";
-import FullReader, { type Discuss } from "./FullReader";
+import FullReader from "./FullReader";
 
 const plain = (html: string) =>
   html.replace(/<[^>]+>/g, "").replace(/­/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -21,21 +21,6 @@ function zitierformOf(ch: ReaderChapter | null, open: OpenResult | null, n: numb
   }
   if (ch) return abs == null ? citationOf(ch) : `${citationOf(ch)}, Abs. ${abs}`;
   return open?.zitierform ?? "";
-}
-
-/** Text for sendMessage: one line of request, the marked text quoted (kept short). */
-function discussText(d: Discuss, ch: ReaderChapter | null, open: OpenResult | null): string | null {
-  if ("comment" in d) {
-    const c = d.comment;
-    const where = zitierformOf(ch, open, c.from_paragraph_number, c.to_paragraph_number);
-    return `Philo, lass uns meinen Kommentar „${c.title ?? "Ohne Titel"}“ zu ${where} bearbeiten (comment_id ${c.id}).`;
-  }
-  const pid = ch?.paragraphs.find((p) => p.number === d.n)?.id ?? open?.paragraph_id;
-  if (!pid) return null;
-  let text = `Philo, lass uns über diese Stelle sprechen: ${zitierformOf(ch, open, d.n, d.to)} (paragraph_id ${pid}).`;
-  const marked = (d.marked ?? "").replace(/[\u00ad\u200b]/g, "").replace(/\s+/g, " ").trim();
-  if (marked) text += `\n\nMarkiert: „${marked.length > 1500 ? marked.slice(0, 1500) + " …" : marked}“`;
-  return text;
 }
 
 function Reader() {
@@ -216,20 +201,6 @@ function Reader() {
     await openInBrowser();
   }
 
-  async function discuss(d: Discuss = { n: target?.number ?? open?.paragraph_number ?? null }) {
-    const text = discussText(d, chapter, open);
-    if (!text) return;
-    setBusy("philo"); setNotice(null);
-    try {
-      const { isError } = await app.sendMessage({ role: "user", content: [{ type: "text", text }] });
-      if (isError) setNotice("Die Nachricht wurde nicht übernommen.");
-    } catch {
-      // The host may still have the message; do not claim it was lost.
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function turn(nav: NavEntry) {
     if (!nav) return;
     setNotice(null);
@@ -237,12 +208,6 @@ function Reader() {
   }
 
   // ---- views ------------------------------------------------------------
-  const philoBtn = (
-    <button type="button" className="mr-btn" disabled={busy === "philo" || !(targetId ?? open)} onClick={() => discuss()}>
-      Mit Philo besprechen
-    </button>
-  );
-
   const refs = open?.refs ?? [];
 
   // What the reader shows goes to the model with the user's next message (not into the chat):
@@ -318,7 +283,6 @@ function Reader() {
           <button type="button" className="mr-btn mr-primary" disabled={busy === "browser"} onClick={readWhole}>
             {wholeLabel}
           </button>
-          {philoBtn}
         </div>
         {notice && <p className="mr-notice" role="status">{notice}</p>}
       </div>
@@ -331,7 +295,7 @@ function Reader() {
     <FullReader refs={refs} chapter={chapter} error={error} currentId={targetId} jump={jump} busy={busy} notice={notice}
                 height={fixedH} citation={zitierformOf(chapter, open, null)}
                 onSelect={setTargetId} onJump={(id) => void goTo(id)} onGoTo={(id) => void goTo(id)}
-                onTurn={(nav) => void turn(nav)} onDiscuss={(d) => void discuss(d)}
+                onTurn={(nav) => void turn(nav)}
                 onBrowser={() => void openInBrowser()} onNotice={setNotice} />
   );
 }
