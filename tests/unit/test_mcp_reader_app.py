@@ -157,3 +157,9 @@ def test_instructions_route_lectures_to_corpus_and_reader() -> None:
     assert "open_reader(source_id=" in text
     assert "has_chunks: true" in text
     assert "frei nutzen, wenn der Korpus zu duenn ist" not in text
+
+
+def test_server_advertises_mcp_apps_extension(hosts) -> None:
+    # Hosts render ui:// views only for servers that negotiate the extension (SEP-2133).
+    caps = _server()._lowlevel_server.create_initialization_options().capabilities
+    assert "io.modelcontextprotocol/ui" in (caps.extensions or {})

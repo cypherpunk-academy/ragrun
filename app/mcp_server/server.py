@@ -312,7 +312,13 @@ def _build_mcp_server() -> MCPServer:
         )
         token_verifier = SupabaseTokenVerifier()
 
+    from mcp.server.apps import Apps
+
     mcp = PhiloMCPServer(
+        # Advertise io.modelcontextprotocol/ui (SEP-2133): hosts render a tool's
+        # ui:// view only for servers that negotiate the extension. The reader's
+        # tools and resource are registered below with their own _meta.
+        extensions=[Apps()],
         name="philo",
         title="Philo MCP Server",
         description="MCP server for the Philo philosophical assistant",
@@ -1149,7 +1155,10 @@ def _log_rpc(body: bytes) -> None:
     except ValueError:
         return
     for msg in data if isinstance(data, list) else [data]:
-        if not isinstance(msg, dict) or msg.get("method") not in _McpMethodLog._KEEP:
+        if not isinstance(msg, dict) or not isinstance(msg.get("method"), str):
+            continue
+        if msg["method"] not in _McpMethodLog._KEEP:
+            logger.info("MCP rpc %s", msg["method"][:80])
             continue
         params = msg.get("params") or {}
         method = msg["method"]
