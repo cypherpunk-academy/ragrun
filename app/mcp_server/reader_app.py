@@ -385,3 +385,24 @@ async def protocol(
         return _err(err)
     entries = await asyncio.to_thread(repo.list_protocol, engine, uid, source_id, seg)
     return {"source_id": source_id, "segment_index": seg, "entries": entries}
+
+
+# ---------------------------------------------------------------------------
+# Author and series pages inside the reader (app only, public data as the web API).
+# ---------------------------------------------------------------------------
+
+
+async def get_author(slug: str) -> dict[str, Any]:
+    from app.db.session import get_engine
+    from app.services.web_reader_service import load_author
+
+    author = await asyncio.to_thread(load_author, get_engine(), (slug or "").strip())
+    return author if author is not None else {"error": "author not found", "code": "not_found"}
+
+
+async def get_series(series_id: str) -> dict[str, Any]:
+    from app.db.session import get_engine
+    from app.services.web_reader_service import load_series
+
+    series = await asyncio.to_thread(load_series, get_engine(), (series_id or "").strip())
+    return series if series is not None else {"error": "series not found", "code": "not_found"}

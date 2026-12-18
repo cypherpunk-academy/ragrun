@@ -8,6 +8,7 @@ import { CardMenu, ContextMenu } from "../reader/Menus";
 import { CommentList, ProtocolPanel, commentCovers } from "../reader/Sidebar";
 import { Bubble, Dots } from "../reader/icons";
 import { app, notes, ToolError, type ReaderChapter, type SourceRef } from "./bridge";
+import type { CatalogEntry } from "./Catalog";
 
 type MenuState = { x: number; y: number } | null;
 type CardMenuState = { x: number; y: number; comment: Comment; key: string } | null;
@@ -33,6 +34,8 @@ type Props = {
   onGoTo: (paragraphId: string) => void;
   onTurn: (nav: NavEntry) => void;
   onBrowser: () => void;
+  /** Author or series page in place of the text. */
+  onCatalog: (entry: CatalogEntry) => void;
   onNotice: (text: string | null) => void;
 };
 
@@ -270,15 +273,32 @@ export default function FullReader(props: Props) {
                 title={chapter?.prev ? `Zurück: ${chapter.prev.title ?? ""}` : undefined} aria-label="Zurück">‹</button>
         <div className="mr-bar-text">
           <p className="book-header-line">
-            {parts.map((part, i) => (
-              <span key={i}>{i > 0 && <span className="book-header-sep">·</span>}<span
-                className={"book-header-keep" + (i === 0 && part === chapter?.author?.name ? " book-header-author" : "")}>{part}</span></span>
-            ))}
+            {parts.map((part, i) => {
+              const author = chapter?.author;
+              const isAuthor = i === 0 && !!author && part === author.name;
+              return (
+                <span key={i}>{i > 0 && <span className="book-header-sep">·</span>}
+                  {isAuthor ? (
+                    <button type="button" className="book-header-keep book-header-link book-header-author mr-link"
+                            onClick={() => props.onCatalog({
+                              pathname: `/autor/${author!.slug}`,
+                              state: { from: chapter!.source_id, series: chapter!.header.second_line?.series_id },
+                            })}>{part}</button>
+                  ) : <span className="book-header-keep">{part}</span>}
+                </span>
+              );
+            })}
           </p>
           {chapter?.header.second_line && (
             <p className="book-header-secondary">
-              <span className="book-header-secondary-prefix">{chapter.header.second_line.label}:</span>{" "}
-              <span className="book-header-secondary-title">{chapter.header.second_line.title}</span>
+              <button type="button" className="book-header-link mr-link"
+                      onClick={() => props.onCatalog({
+                        pathname: `/reihe/${encodeURIComponent(chapter.header.second_line!.series_id)}`,
+                        state: { from: chapter.source_id, segment: chapter.segment_index },
+                      })}>
+                <span className="book-header-secondary-prefix">{chapter.header.second_line.label}:</span>{" "}
+                <span className="book-header-secondary-title">{chapter.header.second_line.title}</span>
+              </button>
             </p>
           )}
         </div>
