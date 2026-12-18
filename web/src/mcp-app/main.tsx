@@ -245,6 +245,40 @@ function Reader() {
 
   const refs = open?.refs ?? [];
 
+  // What the reader shows goes to the model with the user's next message (not into the chat):
+  // the open chapter, and the marked paragraph with its text. Unmarking leaves only the chapter.
+  const sentContext = useRef("");
+  useEffect(() => {
+    if (!chapter || !app.getHostCapabilities()?.updateModelContext) return;
+    const t = setTimeout(() => {
+      const p = target;
+      const lines = [
+        "Philo-Leser in diesem Gespräch (vom Nutzer gerade angezeigt):",
+        `Offen: ${zitierformOf(chapter, open, null)} (source_id ${chapter.source_id}, segment ${chapter.segment_index})`,
+      ];
+      if (p) {
+        const text = plain(p.html);
+        lines.push(
+          `Markiert: ${zitierformOf(chapter, open, p.number)} (paragraph_id ${p.id})`,
+          `Text: „${text.length > 2000 ? text.slice(0, 2000) + " …" : text}“`,
+        );
+      } else {
+        lines.push("Kein Absatz markiert.");
+      }
+      const body = lines.join("\n");
+      if (body === sentContext.current) return;
+      sentContext.current = body;
+      app.updateModelContext({
+        content: [{ type: "text", text: body }],
+        structuredContent: {
+          source_id: chapter.source_id, segment_index: chapter.segment_index,
+          paragraph_id: p?.id ?? null, paragraph_number: p?.number ?? null,
+        },
+      }).catch(() => { sentContext.current = ""; });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [chapter, target, open]);
+
   if (mode === "inline" && refs.length > 0) {
     return (
       <div className="mr mr-inline mr-sources">

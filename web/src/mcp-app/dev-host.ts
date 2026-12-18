@@ -86,7 +86,7 @@ async function start() {
     : "./reader.html";
   await new Promise((r) => frame.addEventListener("load", r, { once: true }));
   ctx = context("inline");
-  bridge = new AppBridge(null, { name: "dev-host", version: "0" }, { openLinks: {}, serverTools: {}, message: {} } as never, { hostContext: ctx });
+  bridge = new AppBridge(null, { name: "dev-host", version: "0" }, { openLinks: {}, serverTools: {}, message: {}, updateModelContext: { text: {} } } as never, { hostContext: ctx });
   bridge.oncalltool = async ({ name, arguments: args }) => {
     log("callServerTool", name, args ?? {});
     if (name === "get_chapter") { const ch = await chapter(args ?? {}); fake.chapter = ch; return text(JSON.stringify(ch)); }
@@ -101,6 +101,11 @@ async function start() {
     return { mode: ctx.displayMode ?? "inline" };
   };
   bridge.onmessage = async (m) => { log("sendMessage", m.content); return {}; };
+  bridge.onupdatemodelcontext = async (c) => {
+    const t = (c.content?.[0] as { text?: string } | undefined)?.text ?? "";
+    log("updateModelContext", t.split("\n").slice(1, 3).join(" | ").slice(0, 160));
+    return {};
+  };
   bridge.onopenlink = async ({ url }) => { log("openLink", url.replace(/fake.*/, "fake…")); return {}; };
   bridge.onsizechange = ({ height }) => { if (ctx.displayMode === "inline" && height) frame.style.height = `${height}px`; };
   bridge.oninitialized = async () => {

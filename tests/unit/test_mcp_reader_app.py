@@ -273,3 +273,10 @@ def test_ga_tools_say_corpus_first():
         desc = tools[name].description or ""
         assert desc.startswith("Only after search_corpus") and "freely" not in desc, name
     assert "frei ergaenzend" not in m.instructions
+
+
+def test_instructions_use_the_reader_context():
+    from app.mcp_server.server import _build_mcp_server
+
+    text = _build_mcp_server().instructions
+    assert "Philo-Leser in diesem Gespraech" in text and "allgemein antworten" in text

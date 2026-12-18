@@ -124,6 +124,10 @@ Titel) oder `search_corpus` finden, dann `open_reader`. Eine bestimmte Stelle: \
 `search_corpus(query=…, source_id=…)`, dann `open_reader(paragraph_id=…)`; \
 ganzer Vortrag ohne Stelle: `open_reader(source_id=…)`. Ist der Leser offen, \
 mit `go_to_paragraph` blaettern statt neu oeffnen.
+Kontext "Philo-Leser in diesem Gespraech": Ist ein Absatz markiert, gilt eine \
+Frage ohne andere Angabe diesem Absatz; der Text liegt bei, nicht neu laden. Ohne \
+Markierung den offenen Vortrag nur nutzen, wenn die Frage erkennbar darauf zielt \
+("hier", "dieser Vortrag"); sonst allgemein antworten.
 Antwort mit Belegen aus `search_corpus` oder `get_passage` (mit `paragraph_id` und \
 `return_url`): ganz am Ende, nach der Quellenliste, einmal \
 `show_sources(refs=[paragraph_id von [1], [2], …])` in der Reihenfolge der Liste. \
