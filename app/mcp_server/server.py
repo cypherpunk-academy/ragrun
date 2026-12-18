@@ -15,6 +15,7 @@ from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp_types import CallToolResult, TextContent
 from starlette.applications import Starlette
 from starlette.routing import Route
 
@@ -261,6 +262,26 @@ def _load_philo_voice() -> str:
         return "Du bist Philo von Freisinn, ein philosophischer Assistent."
 
 
+class PhiloMCPServer(MCPServer):
+    """MCPServer whose reader resource carries a per-host ``_meta.ui.domain``.
+
+    The SDK stamps a resource's ``_meta`` once at registration. Claude derives
+    the sandbox origin from the exact connector URL, and ragrun answers on
+    several hosts (canonical and aliases), so the domain is set per read.
+    """
+
+    async def read_resource(self, uri, context=None):  # type: ignore[override]
+        from mcp.server.lowlevel.helper_types import ReadResourceContents
+
+        from .reader_app import READER_URI, resource_ui_meta
+
+        results = await super().read_resource(uri, context)
+        if str(uri) != READER_URI or not isinstance(results, list | tuple):
+            return results
+        meta = resource_ui_meta()
+        return [ReadResourceContents(content=r.content, mime_type=r.mime_type, meta=meta) for r in results]
+
+
 def _build_mcp_server() -> MCPServer:
     base = (settings.supabase_url or "").strip().rstrip("/")
     mcp_url = (settings.mcp_base_url or "").strip().rstrip("/")
@@ -278,7 +299,7 @@ def _build_mcp_server() -> MCPServer:
         )
         token_verifier = SupabaseTokenVerifier()
 
-    mcp = MCPServer(
+    mcp = PhiloMCPServer(
         name="philo",
         title="Philo MCP Server",
         description="MCP server for the Philo philosophical assistant",
@@ -893,6 +914,47 @@ def _register_tools(mcp: MCPServer) -> None:
         except Exception as exc:
             return _tool_infra_error(exc)
 
+    from .reader_app import APP_ONLY_META, OPEN_READER_META
+    from .reader_app import get_chapter as reader_get_chapter
+    from .reader_app import open_reader as reader_open_reader
+
+    @mcp.tool(name="open_reader", meta=OPEN_READER_META)
+    async def tool_open_reader(paragraph_id: str) -> CallToolResult:
+        """Open the Philo reader at a paragraph, beside the conversation.
+
+        Use when the user wants to read a lecture or chapter ("öffne den
+        Vortrag", "zeig mir die Stelle"). paragraph_id from search_corpus,
+        get_passage or a handoff. Returns the paragraph text, zitierform and
+        return_url; clients with MCP Apps also show the whole text. To move an
+        open reader, use its go_to_paragraph tool instead of reopening.
+        """
+        try:
+            return await reader_open_reader(paragraph_id=paragraph_id)
+        except Exception as exc:
+            err = _tool_infra_error(exc)
+            return CallToolResult(
+                content=[TextContent(type="text", text=f"{err['code']}: {err['error']}")],
+                is_error=True,
+            )
+
+    @mcp.tool(name="get_chapter", meta=APP_ONLY_META)
+    async def tool_get_chapter(
+        source_id: str | None = None,
+        segment: str | None = None,
+        paragraph_id: str | None = None,
+    ) -> dict:
+        """Whole chapter or lecture for the reader view (app only, not for the model).
+
+        Args:
+            source_id: Source id; with segment (index or slug) for one chapter.
+            segment: Segment index or slug within source_id.
+            paragraph_id: Any paragraph of the chapter instead of source_id/segment.
+        """
+        try:
+            return await reader_get_chapter(source_id=source_id, segment=segment, paragraph_id=paragraph_id)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
     @mcp.tool(name="get_handoff")
     async def tool_get_handoff(handoff_id: str) -> dict:
         """Retrieve a handoff from the Philo web reader.
@@ -922,6 +984,19 @@ def _register_resources(mcp: MCPServer) -> None:
         volumes = await list_volumes()
         lines = [f"- {v['display_name']} (source_id: {v['source_id']})" for v in volumes]
         return "# Korpus-Baende\n\n" + "\n".join(lines)
+
+    from .reader_app import MIME_TYPE, READER_URI, reader_html, resource_ui_meta
+
+    @mcp.resource(
+        READER_URI,
+        name="philo_reader",
+        title="Philo-Leser",
+        description="Reader view for open_reader (MCP App).",
+        mime_type=MIME_TYPE,
+        meta=resource_ui_meta(base=""),
+    )
+    async def reader_view() -> str:
+        return reader_html()
 
     @mcp.resource("philo://typologien")
     async def typology_catalog() -> str:

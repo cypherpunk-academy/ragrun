@@ -7,6 +7,7 @@ resource ``https://philo.ragxxx.com/mcp``. Clients compare that string exactly.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from urllib.parse import urlparse
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -80,6 +81,16 @@ def mcp_allowed_hosts() -> list[str]:
     return hosts
 
 
+# Public base (canonical or alias) of the HTTP request being served. MCP Apps
+# need it: Claude derives a view's sandbox origin from the exact connector URL.
+_request_base: ContextVar[str | None] = ContextVar("mcp_request_base", default=None)
+
+
+def request_mcp_base() -> str:
+    """Base URL the current request came in on (alias or canonical, no slash)."""
+    return _request_base.get() or _canonical_base()
+
+
 def alias_base_for_host(host_header: str | None) -> str | None:
     if not isinstance(host_header, str):
         return None
@@ -111,6 +122,15 @@ class McpAliasResourceMiddleware:
 
         canonical = _canonical_base()
         alias = alias_base_for_host(Headers(scope=scope).get("host"))
+        token = _request_base.set(alias or canonical or None)
+        try:
+            await self._serve(scope, receive, send, canonical, alias)
+        finally:
+            _request_base.reset(token)
+
+    async def _serve(
+        self, scope: Scope, receive: Receive, send: Send, canonical: str, alias: str | None
+    ) -> None:
         if not canonical or not alias:
             await self.app(scope, receive, send)
             return
