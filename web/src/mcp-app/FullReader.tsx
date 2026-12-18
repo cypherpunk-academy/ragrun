@@ -62,6 +62,7 @@ export default function FullReader(props: Props) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const [cardMenu, setCardMenu] = useState<CardMenuState>(null);
+  const [refsOpen, setRefsOpen] = useState(true);
   const [selBtn, setSelBtn] = useState<{ x: number; y: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -93,7 +94,7 @@ export default function FullReader(props: Props) {
   useEffect(() => {
     const root = document.documentElement.style;
     const measure = () => {
-      const bar = refsRef.current ?? barRef.current, dock = dockRef.current;
+      const bar = (refsRef.current?.isConnected ? refsRef.current : null) ?? barRef.current, dock = dockRef.current;
       if (bar) root.setProperty("--header-height", `${bar.getBoundingClientRect().bottom}px`);
       if (dock) root.setProperty("--dock-height", `${window.innerHeight - dock.getBoundingClientRect().top}px`);
     };
@@ -104,7 +105,7 @@ export default function FullReader(props: Props) {
     if (dockRef.current) ro.observe(dockRef.current);
     window.addEventListener("resize", measure);
     return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
-  }, []);
+  }, [refsOpen, props.refs.length]);
 
   useEffect(() => {
     document.body.classList.toggle("sidebar-open", sidebarOpen);
@@ -129,6 +130,10 @@ export default function FullReader(props: Props) {
       const el = document.getElementById(jump.id);
       if (!el) return;
       scrollToEl(el, "auto");
+      // The book font arrives late and moves the text: scroll again once, unless the user scrolled.
+      const box = scrollRef.current;
+      const at = box?.scrollTop;
+      void document.fonts?.ready.then(() => { if (box && box.scrollTop === at) scrollToEl(el, "auto"); });
       el.classList.remove("is-flash"); void el.offsetWidth; el.classList.add("is-flash");
     });
   }, [jump, chapter]);
@@ -377,7 +382,7 @@ export default function FullReader(props: Props) {
         </button>
       </header>
 
-      {props.refs.length > 0 && (
+      {props.refs.length > 0 && refsOpen && (
         <nav className="mr-refs" aria-label="Belege" ref={refsRef}>
           <span className="mr-refs-label">Belege</span>
           {props.refs.map((r) => (
@@ -387,6 +392,8 @@ export default function FullReader(props: Props) {
               {r.n}
             </button>
           ))}
+          <button type="button" className="mr-ref-close" title="Belege ausblenden" aria-label="Belege ausblenden"
+                  onClick={() => setRefsOpen(false)}>×</button>
         </nav>
       )}
 
