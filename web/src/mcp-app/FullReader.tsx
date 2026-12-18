@@ -13,7 +13,7 @@ type MenuState = { x: number; y: number } | null;
 type CardMenuState = { x: number; y: number; comment: Comment; key: string } | null;
 
 const WIDE = 1100;
-/** Comments change in the chat (Philo writes them): refresh while the sidebar is open. */
+/** Comments change in the chat (Philo writes them): the reader asks again this often while visible. */
 const REFRESH_MS = 15000;
 
 type Props = {
@@ -85,25 +85,36 @@ export default function FullReader(props: Props) {
     if (tab === "protocol" && sidebarOpen) reloadProtocol().catch((e) => { setProtocol([]); onNotice(`Protokoll: ${message(e)}`); });
   }, [tab, sidebarOpen, reloadProtocol, onNotice]);
 
-  // Philo writes in the chat: refresh when the sidebar opens, when the view gets focus again,
-  // and now and then while the sidebar is open.
+  // Philo writes in the chat; the reader only learns of it by asking. Ask when the user comes
+  // back to the reader (pointer, touch, focus, visible again) and every 15 s while it is visible,
+  // sidebar open or not: the count and the marks in the text must be right too.
+  const lastRefresh = useRef(0);
   useEffect(() => {
-    if (!sidebarOpen) return;
-    const refresh = () => {
+    const refresh = (force = false) => {
       if (document.visibilityState === "hidden") return;
+      if (!force && Date.now() - lastRefresh.current < 2000) return;
+      lastRefresh.current = Date.now();
       reloadComments().catch(() => undefined);
-      if (tab === "protocol") reloadProtocol().catch(() => undefined);
+      if (sidebarOpen && tab === "protocol") reloadProtocol().catch(() => undefined);
     };
-    refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    const onEnter = () => refresh();
+    const timer = setInterval(() => refresh(true), REFRESH_MS);
+    document.documentElement.addEventListener("pointerenter", onEnter);
+    document.addEventListener("touchstart", onEnter, { passive: true });
+    window.addEventListener("focus", onEnter);
+    document.addEventListener("visibilitychange", onEnter);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      document.documentElement.removeEventListener("pointerenter", onEnter);
+      document.removeEventListener("touchstart", onEnter);
+      window.removeEventListener("focus", onEnter);
+      document.removeEventListener("visibilitychange", onEnter);
     };
   }, [sidebarOpen, tab, reloadComments, reloadProtocol]);
+
+  useEffect(() => {
+    if (sidebarOpen) reloadComments().catch(() => undefined);
+  }, [sidebarOpen, reloadComments]);
 
   // ---- layout: header/dock heights for the fixed sidebar, sidebar class ----
   useEffect(() => {
