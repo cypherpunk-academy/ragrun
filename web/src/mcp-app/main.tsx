@@ -248,14 +248,12 @@ function Reader() {
   if (mode === "inline" && refs.length > 0) {
     return (
       <div className="mr mr-inline mr-sources">
-        <ol className="mr-refs-list">
-          {refs.map((r) => (
-            <li key={r.n}><span className="mr-ref-n">[{r.n}]</span> {r.zitierform}</li>
-          ))}
-        </ol>
-        <div className="mr-actions">
-          <button type="button" className="mr-btn mr-primary" disabled={busy === "browser"} onClick={readWhole}>
-            {refs.length === 1 ? "Beleg im Leser öffnen" : `${refs.length} Belege im Leser öffnen`}
+        <div className="mr-sources-row">
+          <span className="mr-sources-count" title={refs.map((r) => `[${r.n}] ${r.zitierform}`).join("\n")}>
+            {refs.length === 1 ? "1 Beleg" : `${refs.length} Belege`}
+          </span>
+          <button type="button" className="mr-btn mr-sources-open" disabled={busy === "browser"} onClick={readWhole}>
+            Im Leser öffnen ›
           </button>
         </div>
         {notice && <p className="mr-notice" role="status">{notice}</p>}

@@ -111,3 +111,13 @@ html[data-theme="dark"] .mr-error { color: #f2b8b5; }
 }
 .mr-ref[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 html[data-theme="dark"] .mr-ref[aria-current="true"] { color: #1a1208; }
+/* one line in the conversation: count and a button */
+.mr-sources-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.mr-sources-count { font: 600 0.95rem var(--ui-font); color: var(--accent); }
+.mr-sources-open { flex: none; min-height: 44px; }
+.mr-refs-list { display: none; }
+.mr-ref-close {
+  flex: none; margin-left: auto; min-width: 44px; min-height: 36px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--p-num-color); font: 1.3rem/1 var(--ui-font); cursor: pointer;
+}
+.mr-ref-close:hover { background: var(--surface-2); color: var(--foreground); }
