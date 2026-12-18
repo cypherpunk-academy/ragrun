@@ -353,3 +353,18 @@ html[data-theme="dark"] .card .tag.lost { color: #f2b8b5; }
 .error-box { color: #b3261e; }
 .book-paragraph.is-target { background: var(--mark-current); }
 .editor .error { color: #b3261e; font: 0.85rem var(--ui-font); }
+
+/* Narrow screens: the title must not slide under the buttons; the author goes first,
+   the comment count sits under the bubble, "+" moves into the card's margin. */
+@media (max-width: 640px) {
+  .lecture-kicker { left: 2.9rem; right: 2.9rem; }
+  .book-header > .icon-btn:first-child {
+    flex-direction: column; gap: 0; height: auto; min-height: 2.6rem; min-width: 2.3rem; padding: 0.15rem 0.3rem;
+  }
+  .book-header > .icon-btn:first-child .badge { font-size: 0.62rem; height: 0.95rem; min-width: 0.95rem; padding: 0 0.2rem; }
+  .c-add { right: -0.25rem; top: -1.25rem; }
+}
+@media (max-width: 560px) {
+  .book-header-line > span:has(> .book-header-author) { display: none; }
+  .book-header-line > span:has(> .book-header-author) + span > .book-header-sep { display: none; }
+}

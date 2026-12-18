@@ -359,7 +359,8 @@ export default function FullReader(props: Props) {
         <div className="mr-bar-text">
           <p className="book-header-line">
             {parts.map((part, i) => (
-              <span key={i}>{i > 0 && <span className="book-header-sep">·</span>}<span className="book-header-keep">{part}</span></span>
+              <span key={i}>{i > 0 && <span className="book-header-sep">·</span>}<span
+                className={"book-header-keep" + (i === 0 && part === chapter?.author?.name ? " book-header-author" : "")}>{part}</span></span>
             ))}
           </p>
           {chapter?.header.second_line && (
