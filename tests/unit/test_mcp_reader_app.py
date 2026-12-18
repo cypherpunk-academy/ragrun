@@ -210,3 +210,12 @@ def test_reader_save_comment_sends_only_changed_fields(monkeypatch):
 
     monkeypatch.setattr(repo, "update_comment", lambda *a, **k: {"ok": False, "error": "conflict", "code": "conflict"})
     assert asyncio.run(reader_app.save_comment(comment_id="c1", expected_version=1, fields=[]))["code"] == "conflict"
+
+
+def test_reader_uri_carries_the_build_hash():
+    import hashlib
+    from app.mcp_server import reader_app
+
+    digest = hashlib.sha256(reader_app._HTML_PATH.read_bytes()).hexdigest()[:10]
+    assert reader_app.READER_URI == f"ui://philo/reader/{digest}"
+    assert reader_app.OPEN_READER_META["ui"]["resourceUri"] == reader_app.READER_URI

@@ -18,7 +18,16 @@ from mcp_types import CallToolResult, TextContent
 from app.config import settings
 from app.mcp_server.aliases import mcp_resource_url, request_mcp_base
 
-READER_URI = "ui://philo/reader"
+def _html_version() -> str:
+    """Short content hash of the built reader: part of the URI, so hosts that cache
+    the view by URI (claude.ai does) load each new build."""
+    try:
+        return hashlib.sha256((Path(__file__).parent / "ui" / "reader.html").read_bytes()).hexdigest()[:10]
+    except OSError:
+        return "dev"
+
+
+READER_URI = f"ui://philo/reader/{_html_version()}"
 MIME_TYPE = "text/html;profile=mcp-app"
 _HTML_PATH = Path(__file__).parent / "ui" / "reader.html"
 
