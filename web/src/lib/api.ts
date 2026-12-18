@@ -40,14 +40,19 @@ const q = (params: Record<string, string | number | undefined | null>) =>
 
 export type LoginResult = WebSession & { return_path: string | null };
 
+/** Public catalog data from elsewhere (the reader inside Claude asks the MCP server). */
+type CatalogSource = { author: (slug: string) => Promise<Author>; series: (id: string) => Promise<SeriesPageData> };
+let catalogSource: CatalogSource | null = null;
+export const setCatalogSource = (s: CatalogSource | null) => { catalogSource = s; };
+
 export const api = {
   loginExchange: (code: string) => call<LoginResult>("POST", "/login/exchange", { code }),
   logout: () => call<void>("POST", "/logout", undefined, true),
   chapter: (sourceId: string, segment?: string) => call<Chapter>("GET", "/chapter" + q({ source_id: sourceId, segment })),
   chapterOfParagraph: (paragraphId: string) => call<Chapter>("GET", "/chapter" + q({ paragraph_id: paragraphId })),
   corpus: () => call<Corpus>("GET", "/corpus"),
-  author: (slug: string) => call<Author>("GET", `/authors/${encodeURIComponent(slug)}`),
-  series: (id: string) => call<SeriesPageData>("GET", `/series/${encodeURIComponent(id)}`),
+  author: (slug: string) => catalogSource?.author(slug) ?? call<Author>("GET", `/authors/${encodeURIComponent(slug)}`),
+  series: (id: string) => catalogSource?.series(id) ?? call<SeriesPageData>("GET", `/series/${encodeURIComponent(id)}`),
 
   comments: (sourceId: string, segment: number) =>
     call<{ comments: Comment[] }>("GET", "/comments" + q({ source_id: sourceId, segment, kind: "comment" }), undefined, true),

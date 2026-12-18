@@ -94,6 +94,12 @@ async function start() {
   bridge.oncalltool = async ({ name, arguments: args }) => {
     log("callServerTool", name, args ?? {});
     if (name === "get_chapter") { const ch = await chapter(args ?? {}); fake.chapter = ch; return text(JSON.stringify(ch)); }
+    if (name === "reader_author" || name === "reader_series") {
+      const a = (args ?? {}) as Record<string, string>;
+      const path = name === "reader_author" ? `/web/authors/${encodeURIComponent(a.slug)}` : `/web/series/${encodeURIComponent(a.series_id)}`;
+      const r = await fetch(path);
+      return text(JSON.stringify(r.ok ? await r.json() : { error: "not found", code: "not_found" }));
+    }
     if (name.startsWith("reader_")) return text(JSON.stringify(fakeNotes(name, args ?? {})));
     if (name === "web_login") return text(JSON.stringify({ url: `http://localhost:5173/anmelden/fake${String(args?.return_path ?? "")}` }));
     return { ...text(`unknown tool ${name}`), isError: true };

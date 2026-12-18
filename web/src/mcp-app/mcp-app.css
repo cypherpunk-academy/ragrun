@@ -126,3 +126,8 @@ html[data-theme="dark"] .mr-ref[aria-current="true"] { color: #1a1208; }
   background: transparent; color: var(--p-num-color); font: 1.3rem/1 var(--ui-font); cursor: pointer;
 }
 .mr-ref-close:hover { background: var(--surface-2); color: var(--foreground); }
+
+/* author / series links in the header; catalog pages inside the reader */
+.mr-link { border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
+.mr-link:hover { text-decoration: underline; text-underline-offset: 0.12em; }
+.mr-catalog .catalog-header { position: sticky; top: 0; z-index: 5; }

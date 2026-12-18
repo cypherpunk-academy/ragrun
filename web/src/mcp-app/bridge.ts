@@ -1,7 +1,7 @@
 // Host bridge for the Philo reader as an MCP App. The reader holds no token:
 // every data call goes through callServerTool with the connector's sign-in.
 import { App, type McpUiHostContext } from "@modelcontextprotocol/ext-apps/app-with-deps";
-import type { Chapter, Comment, ProtocolEntry } from "../lib/types";
+import type { Author, Chapter, Comment, ProtocolEntry, SeriesPageData } from "../lib/types";
 
 export type ReaderChapter = Chapter & { web_url?: string };
 
@@ -88,4 +88,10 @@ export const notes = {
       source_id: sourceId, segment: String(segment),
       ...(append ? { append, from_paragraph_id: fromParagraphId ?? null } : {}),
     }),
+};
+
+// ---- public catalog pages (author, series) through the MCP server ----
+export const catalog = {
+  author: (slug: string) => call<Author>("reader_author", { slug }),
+  series: (id: string) => call<SeriesPageData>("reader_series", { series_id: id }),
 };

@@ -1032,6 +1032,30 @@ def _register_tools(mcp: MCPServer) -> None:
 
     from . import reader_app as _reader
 
+    @mcp.tool(name="reader_author", meta=APP_ONLY_META)
+    async def tool_reader_author(slug: str) -> dict:
+        """Author page for the reader view: works, series and single lectures (app only).
+
+        Args:
+            slug: Author slug from a chapter's author.slug.
+        """
+        try:
+            return await _reader.get_author(slug=slug)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_series", meta=APP_ONLY_META)
+    async def tool_reader_series(series_id: str) -> dict:
+        """Series or book page for the reader view: its lectures or chapters (app only).
+
+        Args:
+            series_id: Series id from a chapter's header.second_line.series_id.
+        """
+        try:
+            return await _reader.get_series(series_id=series_id)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
     @mcp.tool(name="reader_comments", meta=APP_ONLY_META)
     async def tool_reader_comments(source_id: str, segment: str) -> dict:
         """The user's comments on one chapter or lecture (reader view only).

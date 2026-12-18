@@ -172,7 +172,8 @@ def test_reader_note_tools_are_app_only():
     from app.mcp_server.server import _build_mcp_server
 
     tools = {t.name: t for t in asyncio.run(_build_mcp_server().list_tools())}
-    for name in ("reader_comments", "reader_save_comment", "reader_delete_comment", "reader_protocol"):
+    for name in ("reader_comments", "reader_save_comment", "reader_delete_comment", "reader_protocol",
+                 "reader_author", "reader_series"):
         assert tools[name].meta["ui"]["visibility"] == ["app"], name
 
 
@@ -288,3 +289,15 @@ def test_instructions_write_comments_through_philo():
     text = _build_mcp_server().instructions
     assert "create_comment(from_paragraph_id=<markierter Absatz>" in text
     assert "lass uns ueber diese Stelle" not in text
+
+
+def test_reader_author_and_series_use_the_web_loaders(monkeypatch):
+    monkeypatch.setattr("app.db.session.get_engine", lambda: object())
+    monkeypatch.setattr("app.services.web_reader_service.load_author",
+                        lambda engine, slug: {"name": "Rudolf Steiner"} if slug == "rudolf-steiner" else None)
+    monkeypatch.setattr("app.services.web_reader_service.load_series",
+                        lambda engine, sid: {"kind": "series", "title": "Reihe"} if sid == "r-1" else None)
+    assert asyncio.run(reader_app.get_author(" rudolf-steiner "))["name"] == "Rudolf Steiner"
+    assert asyncio.run(reader_app.get_author("nobody"))["code"] == "not_found"
+    assert asyncio.run(reader_app.get_series("r-1"))["title"] == "Reihe"
+    assert asyncio.run(reader_app.get_series("nope"))["code"] == "not_found"

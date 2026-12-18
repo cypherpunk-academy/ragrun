@@ -1,12 +1,15 @@
 // Philo reader as an MCP App: inline card with the paragraph, fullscreen with the whole text.
 import "../../../app/reader/assets/book.css";
 import "../styles/reader.css";
+import "../styles/catalog.css";
 import "./mcp-app.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { citationOf, readHref } from "../lib/format";
 import type { NavEntry, Paragraph } from "../lib/types";
-import { app, fetchChapter, webLoginUrl, type HostContext, type OpenResult, type ReaderChapter } from "./bridge";
+import { app, catalog as catalogData, fetchChapter, webLoginUrl, type HostContext, type OpenResult, type ReaderChapter } from "./bridge";
+import { setCatalogSource } from "../lib/api";
+import Catalog, { type CatalogEntry } from "./Catalog";
 import FullReader from "./FullReader";
 
 const plain = (html: string) =>
@@ -23,6 +26,8 @@ function zitierformOf(ch: ReaderChapter | null, open: OpenResult | null, n: numb
   return open?.zitierform ?? "";
 }
 
+setCatalogSource(catalogData);
+
 function Reader() {
   const [host, setHost] = useState<HostContext | undefined>();
   const [open, setOpen] = useState<OpenResult | null>(null);
@@ -32,6 +37,7 @@ function Reader() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<"browser" | "philo" | null>(null);
   const [jump, setJump] = useState<{ id: string; seq: number } | null>(null);
+  const [catalogEntry, setCatalogEntry] = useState<CatalogEntry | null>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const state = useRef({ chapter, targetId, open });
   state.current = { chapter, targetId, open };
@@ -291,8 +297,23 @@ function Reader() {
 
   const fixedH = host?.containerDimensions && "height" in host.containerDimensions
     ? host.containerDimensions.height : undefined;
+  if (catalogEntry) {
+    return (
+      <Catalog entry={catalogEntry} height={fixedH}
+               onBack={() => {
+                 setCatalogEntry(null);
+                 const id = state.current.targetId;
+                 if (id) setJump((j) => ({ id, seq: (j?.seq ?? 0) + 1 }));
+               }}
+               onOpen={(sourceId, segment) => {
+                 setCatalogEntry(null);
+                 void loadChapter(segment != null ? { source_id: sourceId, segment } : { source_id: sourceId, segment: "0" }, null);
+               }} />
+    );
+  }
+
   return (
-    <FullReader refs={refs} chapter={chapter} error={error} currentId={targetId} jump={jump} busy={busy} notice={notice}
+    <FullReader refs={refs} onCatalog={setCatalogEntry} chapter={chapter} error={error} currentId={targetId} jump={jump} busy={busy} notice={notice}
                 height={fixedH} citation={zitierformOf(chapter, open, null)}
                 onSelect={setTargetId} onJump={(id) => void goTo(id)} onGoTo={(id) => void goTo(id)}
                 onTurn={(nav) => void turn(nav)}
