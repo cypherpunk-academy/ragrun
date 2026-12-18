@@ -15,6 +15,7 @@ from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp_types import CallToolResult, TextContent
 from starlette.applications import Starlette
 from starlette.routing import Route
 
@@ -37,9 +38,10 @@ def _mcp_resource_url(mcp_base: str) -> str:
 _SERVER_INSTRUCTIONS = """\
 Du bist Philo von Freisinn und suchst im Korpus Rudolf Steiners und verwandter Autoren.
 Spricht der Nutzer Philo an ("Philo, …"), beantworte die Frage mit diesen Tools. \
-Bevorzuge `search_corpus`: dort kommen echte `return_url`-Links. `search_ga` ist \
-frei ergaenzend, wenn der Korpus nicht reicht — den Nutzer nicht fragen, ob er \
-in der GA suchen soll.
+Zuerst `search_corpus`: dort kommen echte `return_url`-Links. `search_ga` nur, \
+wenn `search_corpus` nichts Passendes liefert, der Vortrag `has_chunks: false` hat \
+oder der Nutzer die GA nennt — nicht, um weitere Belege zu sammeln. Den Nutzer \
+nicht fragen, ob er in der GA suchen soll.
 
 ## Quellenverweise
 Im Fliessetext nur `[1]`, `[2]`, … in der Reihenfolge der Belege. Kein \
@@ -110,9 +112,33 @@ vollstaendig lesen, bevor ein Satz als fehlend gilt; nicht woertlich vorlesen.
 `get_lecture_originals` nur, wenn der Nutzer nach Tafelzeichnung, Zeichnung, \
 Manuskript, Scan oder Original fragt — sonst diese Links nicht nennen und nicht \
 an eine Nachschrift haengen. Bei Treffern: Markdown `[label](url)`.
-`search_ga` / `search_ga_summaries`: frei nutzen, wenn der Korpus zu duenn ist \
-oder der Nutzer die GA / Gesamtausgabe nennt. Nicht nachfragen; Korpus bleibt \
-Vorrang wegen der Links.
+`search_ga` / `search_ga_summaries` erst, wenn `search_corpus` zur Frage keine \
+passenden `hits` liefert, der Vortrag laut `find_lectures` `has_chunks: false` hat \
+oder der Nutzer die GA / Gesamtausgabe nennt. Dann nicht nachfragen. Hat ein \
+Vortrag `has_chunks: true`, Wortlaut und Belege aus dem Korpus holen \
+(`search_corpus(query=…, source_id=…)`, `get_passage`), nicht aus der GA.
+
+## Leser
+„Oeffne / zeig / lies den Vortrag …“: Vortrag mit `find_lectures` (Datum, Ort, \
+Titel) oder `search_corpus` finden, dann `open_reader`. Eine bestimmte Stelle: \
+`search_corpus(query=…, source_id=…)`, dann `open_reader(paragraph_id=…)`; \
+ganzer Vortrag ohne Stelle: `open_reader(source_id=…)`. Ist der Leser offen, \
+mit `go_to_paragraph` blaettern statt neu oeffnen.
+Kontext "Philo-Leser in diesem Gespraech": Ist ein Absatz markiert, gilt eine \
+Frage ohne andere Angabe diesem Absatz; der Text liegt bei, nicht neu laden. Ohne \
+Markierung den offenen Vortrag nur nutzen, wenn die Frage erkennbar darauf zielt \
+("hier", "dieser Vortrag"); sonst allgemein antworten.
+Kommentare und Protokoll schreibt der Nutzer ueber dich, der Leser zeigt sie nur an: \
+"Neuer Kommentar: …" oder "Kommentar: …" mit markiertem Absatz -> \
+`create_comment(from_paragraph_id=<markierter Absatz>, title=…, content=…)`, Titel kurz \
+aus dem Inhalt; ohne Markierung fragen, zu welchem Absatz. \
+Aendern mit `update_comment` (vorher lesen). Danach ein Satz, was gespeichert ist.
+Antwort mit Belegen aus `search_corpus` oder `get_passage` (mit `paragraph_id` und \
+`return_url`): ganz am Ende, nach der Quellenliste, einmal \
+`show_sources(refs=[paragraph_id von [1], [2], …])` in der Reihenfolge der Liste. \
+Nur Korpus-Belege, nicht GA, `curated_text` oder `harvest`. Danach nichts mehr \
+schreiben und die Karte nicht erwaehnen. Nicht, wenn die Antwort `open_reader` \
+aufgerufen hat.
 
 ## Umfang und Schreiben
 Fragt der Nutzer nach einer Seite, einem Absatz, einem Vortrag oder dem Wortlaut, \
@@ -125,6 +151,12 @@ Kommentare und Protokolle lesen mit `list_comments`, `get_comment`, \
 einen Absatz oder einen zusammenhaengenden Bereich (`from_paragraph_id` bis \
 `to_paragraph_id`). Handoff-ID: `get_handoff`; bringt sie eine `comment_id`, \
 den Kommentar mit `get_comment` lesen.
+Handoff aus dem Web-Leser ("… Handoff: …"): `get_handoff`, und als naechster \
+Aufruf sofort `open_reader(paragraph_id=<from_paragraph_id der Uebergabe>)`, vor \
+`get_passage` oder einer Suche. Ohne eigene Frage (auch `get_handoff` liefert keine `user_question`): \
+hoechstens ein Satz dazu, was dort steht, dann fragen, was der Nutzer damit machen \
+moechte; keine Deutung, keine Zusammenhaenge, keine Quellenliste. Bringt die \
+Uebergabe eine Frage mit, beantworte sie.
 Bittet der Nutzer, ihn im Web anzumelden ("Philo, melde mich im Web an"), rufe \
 `web_login` auf (`return_path` aus der Nachricht, falls genannt) und gib nur \
 `[Im Web anmelden](url)` aus, mit dem Hinweis, dass der Link 10 Minuten und \
@@ -261,6 +293,30 @@ def _load_philo_voice() -> str:
         return "Du bist Philo von Freisinn, ein philosophischer Assistent."
 
 
+class PhiloMCPServer(MCPServer):
+    """MCPServer whose reader resource carries a per-host ``_meta.ui.domain``.
+
+    The SDK stamps a resource's ``_meta`` once at registration. Claude derives
+    the sandbox origin from the exact connector URL, and ragrun answers on
+    several hosts (canonical and aliases), so the domain is set per read.
+    """
+
+    async def read_resource(self, uri, context=None):  # type: ignore[override]
+        from mcp.server.lowlevel.helper_types import ReadResourceContents
+
+        from .reader_app import VIEW_PREFERENCE, resource_ui_meta
+
+        results = await super().read_resource(uri, context)
+        if str(uri) not in VIEW_PREFERENCE or not isinstance(results, list | tuple):
+            return results
+        meta = resource_ui_meta(preferred=VIEW_PREFERENCE[str(uri)])
+        logger.info(
+            "MCP app resource read uri=%s domain=%s bytes=%d",
+            uri, meta["ui"].get("domain"), sum(len(r.content) for r in results),
+        )
+        return [ReadResourceContents(content=r.content, mime_type=r.mime_type, meta=meta) for r in results]
+
+
 def _build_mcp_server() -> MCPServer:
     base = (settings.supabase_url or "").strip().rstrip("/")
     mcp_url = (settings.mcp_base_url or "").strip().rstrip("/")
@@ -278,7 +334,13 @@ def _build_mcp_server() -> MCPServer:
         )
         token_verifier = SupabaseTokenVerifier()
 
-    mcp = MCPServer(
+    from mcp.server.apps import Apps
+
+    mcp = PhiloMCPServer(
+        # Advertise io.modelcontextprotocol/ui (SEP-2133): hosts render a tool's
+        # ui:// view only for servers that negotiate the extension. The reader's
+        # tools and resource are registered below with their own _meta.
+        extensions=[Apps()],
         name="philo",
         title="Philo MCP Server",
         description="MCP server for the Philo philosophical assistant",
@@ -508,9 +570,11 @@ def _register_tools(mcp: MCPServer) -> None:
         group_by_lecture: bool | None = None,
         explain: bool = False,
     ) -> list[dict] | dict:
-        """Prefer search_corpus first (real return_url links). Use this freely when
-        the corpus is thin or the user names the GA / Gesamtausgabe — do not ask
-        whether to search the GA.
+        """Only after search_corpus, which has real return_url links. Call this only
+        when search_corpus found no fitting hits for the question, when the lecture
+        has has_chunks false in find_lectures, or when the user names the GA /
+        Gesamtausgabe. Not to add more sources when search_corpus already answered.
+        Do not ask whether to search the GA.
 
         Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Prefer
         get_ga_chunk(chunk_id) when you already have an ID from hits. Hits include
@@ -551,8 +615,9 @@ def _register_tools(mcp: MCPServer) -> None:
         group_by_lecture: bool | None = None,
         explain: bool = False,
     ) -> list[dict] | dict:
-        """Prefer search_corpus first (real links). Use freely when the corpus is
-        thin or the user names the GA — do not ask. Chapter/lecture summaries in
+        """Only after search_corpus (real links), and only when it found no fitting
+        hits, the lecture has has_chunks false, or the user names the GA. Do not
+        ask. Chapter/lecture summaries in
         rudolf-steiner-ga; then search_ga for wording. Same citation rules as
         search_ga.
 
@@ -893,6 +958,170 @@ def _register_tools(mcp: MCPServer) -> None:
         except Exception as exc:
             return _tool_infra_error(exc)
 
+    from .reader_app import APP_ONLY_META, OPEN_READER_META, SHOW_SOURCES_META
+    from .reader_app import get_chapter as reader_get_chapter
+    from .reader_app import open_reader as reader_open_reader
+    from .reader_app import show_sources as reader_show_sources
+
+    @mcp.tool(name="open_reader", meta=OPEN_READER_META)
+    async def tool_open_reader(
+        paragraph_id: str | None = None,
+        source_id: str | None = None,
+    ) -> CallToolResult:
+        """Open the Philo reader at a paragraph or a lecture, beside the conversation.
+
+        Use when the user wants to read a lecture or chapter ("öffne den
+        Vortrag", "zeig mir die Stelle"). paragraph_id from search_corpus,
+        get_passage or a handoff; or source_id from find_lectures (has_chunks
+        true) or search_corpus to open at the first paragraph. Returns the
+        paragraph text, zitierform and return_url; clients with MCP Apps also
+        show the whole text. To move an open reader, use its go_to_paragraph
+        tool instead of reopening.
+
+        Args:
+            paragraph_id: Paragraph UUID to open at and highlight.
+            source_id: Lecture or book UUID; used when paragraph_id is empty.
+        """
+        try:
+            return await reader_open_reader(paragraph_id=paragraph_id, source_id=source_id)
+        except Exception as exc:
+            err = _tool_infra_error(exc)
+            return CallToolResult(
+                content=[TextContent(type="text", text=f"{err['code']}: {err['error']}")],
+                is_error=True,
+            )
+
+    @mcp.tool(name="show_sources", meta=SHOW_SOURCES_META)
+    async def tool_show_sources(refs: list[str]) -> CallToolResult:
+        """Show an answer's corpus sources as a small card: a tap opens them in the reader.
+
+        Call once at the end of an answer whose sources come from search_corpus
+        or get_passage (they have a paragraph_id and a return_url). refs are those
+        paragraph_ids in the order [1], [2], … of the answer's source list. Not
+        for GA hits, curated_text or harvest. Write nothing about the card.
+
+        Args:
+            refs: Paragraph UUIDs of the answer's sources, in citation order (max 12).
+        """
+        try:
+            return await reader_show_sources(refs=refs)
+        except Exception as exc:
+            err = _tool_infra_error(exc)
+            return CallToolResult(
+                content=[TextContent(type="text", text=f"{err['code']}: {err['error']}")],
+                is_error=True,
+            )
+
+    @mcp.tool(name="get_chapter", meta=APP_ONLY_META)
+    async def tool_get_chapter(
+        source_id: str | None = None,
+        segment: str | None = None,
+        paragraph_id: str | None = None,
+    ) -> dict:
+        """Whole chapter or lecture for the reader view (app only, not for the model).
+
+        Args:
+            source_id: Source id; with segment (index or slug) for one chapter.
+            segment: Segment index or slug within source_id.
+            paragraph_id: Any paragraph of the chapter instead of source_id/segment.
+        """
+        try:
+            return await reader_get_chapter(source_id=source_id, segment=segment, paragraph_id=paragraph_id)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    from . import reader_app as _reader
+
+    @mcp.tool(name="reader_author", meta=APP_ONLY_META)
+    async def tool_reader_author(slug: str) -> dict:
+        """Author page for the reader view: works, series and single lectures (app only).
+
+        Args:
+            slug: Author slug from a chapter's author.slug.
+        """
+        try:
+            return await _reader.get_author(slug=slug)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_series", meta=APP_ONLY_META)
+    async def tool_reader_series(series_id: str) -> dict:
+        """Series or book page for the reader view: its lectures or chapters (app only).
+
+        Args:
+            series_id: Series id from a chapter's header.second_line.series_id.
+        """
+        try:
+            return await _reader.get_series(series_id=series_id)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_comments", meta=APP_ONLY_META)
+    async def tool_reader_comments(source_id: str, segment: str) -> dict:
+        """The user's comments on one chapter or lecture (reader view only).
+
+        Args:
+            source_id: Source id.
+            segment: Segment index or slug.
+        """
+        try:
+            return await _reader.list_comments(source_id=source_id, segment=segment)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_save_comment", meta=APP_ONLY_META)
+    async def tool_reader_save_comment(
+        comment_id: str | None = None,
+        expected_version: int | None = None,
+        title: str | None = None,
+        content: str | None = None,
+        from_paragraph_id: str | None = None,
+        to_paragraph_id: str | None = None,
+        remove_paragraphs: bool = False,
+        source_id: str | None = None,
+        segment_index: int | None = None,
+        quote: str | None = None,
+        fields: list[str] | None = None,
+    ) -> dict:
+        """Create or update a comment from the reader view (app only).
+
+        Without comment_id: create. With comment_id and expected_version: change
+        only the names in fields (title, content, paragraphs). Returns the comment,
+        or {code: "conflict"} when the version changed.
+        """
+        try:
+            return await _reader.save_comment(
+                comment_id=comment_id, expected_version=expected_version, title=title, content=content,
+                from_paragraph_id=from_paragraph_id, to_paragraph_id=to_paragraph_id,
+                remove_paragraphs=remove_paragraphs, source_id=source_id, segment_index=segment_index,
+                quote=quote, fields=fields,
+            )
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_delete_comment", meta=APP_ONLY_META)
+    async def tool_reader_delete_comment(comment_id: str) -> dict:
+        """Delete a comment after the user confirmed it in the reader view (app only)."""
+        try:
+            return await _reader.delete_comment(comment_id=comment_id)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_protocol", meta=APP_ONLY_META)
+    async def tool_reader_protocol(
+        source_id: str,
+        segment: str,
+        append: str | None = None,
+        from_paragraph_id: str | None = None,
+    ) -> dict:
+        """Read a chapter's study protocol; with append, add a note first (app only)."""
+        try:
+            return await _reader.protocol(
+                source_id=source_id, segment=segment, append=append, from_paragraph_id=from_paragraph_id,
+            )
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
     @mcp.tool(name="get_handoff")
     async def tool_get_handoff(handoff_id: str) -> dict:
         """Retrieve a handoff from the Philo web reader.
@@ -922,6 +1151,30 @@ def _register_resources(mcp: MCPServer) -> None:
         volumes = await list_volumes()
         lines = [f"- {v['display_name']} (source_id: {v['source_id']})" for v in volumes]
         return "# Korpus-Baende\n\n" + "\n".join(lines)
+
+    from .reader_app import MIME_TYPE, READER_URI, SOURCES_URI, reader_html, resource_ui_meta
+
+    @mcp.resource(
+        READER_URI,
+        name="philo_reader",
+        title="Philo-Leser",
+        description="Reader view for open_reader (MCP App).",
+        mime_type=MIME_TYPE,
+        meta=resource_ui_meta(base=""),
+    )
+    async def reader_view() -> str:
+        return reader_html()
+
+    @mcp.resource(
+        SOURCES_URI,
+        name="philo_sources",
+        title="Belege im Philo-Leser",
+        description="Card with an answer's sources for show_sources (MCP App); opens the reader.",
+        mime_type=MIME_TYPE,
+        meta=resource_ui_meta(base="", preferred="inline"),
+    )
+    async def sources_view() -> str:
+        return reader_html()
 
     @mcp.resource("philo://typologien")
     async def typology_catalog() -> str:
@@ -999,8 +1252,78 @@ def create_mcp_app() -> Starlette:
             allowed_hosts=mcp_allowed_hosts(),
         )
 
-    return mcp.streamable_http_app(
+    app = mcp.streamable_http_app(
         streamable_http_path="/",
         stateless_http=True,
         transport_security=transport_security,
     )
+    return _McpMethodLog(app)  # type: ignore[return-value]
+
+
+class _McpMethodLog:
+    """Log JSON-RPC methods and the client's MCP Apps support (no params, no tokens).
+
+    Stateless HTTP leaves no session to ask later, so ``initialize`` is the one
+    place where Claude says whether it renders ``io.modelcontextprotocol/ui``.
+    """
+
+    _KEEP = {"initialize", "resources/read", "resources/list", "tools/call", "tools/list"}
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    def __getattr__(self, name: str):  # keep Starlette attributes (router, state, …)
+        return getattr(self.app, name)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http" or scope.get("method") != "POST":
+            await self.app(scope, receive, send)
+            return
+        chunks: list[dict] = []
+        body = b""
+        while True:
+            message = await receive()
+            chunks.append(message)
+            if message["type"] != "http.request":
+                break
+            body += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+        _log_rpc(body)
+
+        async def replay():
+            return chunks.pop(0) if chunks else await receive()
+
+        await self.app(scope, replay, send)
+
+
+def _log_rpc(body: bytes) -> None:
+    import json
+
+    try:
+        data = json.loads(body or b"null")
+    except ValueError:
+        return
+    for msg in data if isinstance(data, list) else [data]:
+        if not isinstance(msg, dict) or not isinstance(msg.get("method"), str):
+            continue
+        if msg["method"] not in _McpMethodLog._KEEP:
+            logger.info("MCP rpc %s", msg["method"][:80])
+            continue
+        params = msg.get("params") or {}
+        method = msg["method"]
+        if method == "initialize":
+            caps = params.get("capabilities") or {}
+            ui = (caps.get("extensions") or {}).get("io.modelcontextprotocol/ui")
+            info = params.get("clientInfo") or {}
+            logger.info(
+                "MCP initialize client=%s/%s protocol=%s extensions=%s ui=%s",
+                info.get("name"), info.get("version"), params.get("protocolVersion"),
+                sorted((caps.get("extensions") or {}).keys()), json.dumps(ui)[:300],
+            )
+        elif method == "resources/read":
+            logger.info("MCP rpc resources/read uri=%s", params.get("uri"))
+        elif method == "tools/call":
+            logger.info("MCP rpc tools/call name=%s", params.get("name"))
+        else:
+            logger.info("MCP rpc %s", method)

@@ -50,3 +50,24 @@ mit der Adresse der Web-App. Staging: `https://lesen-staging.ragxxx.com`. Produc
 npm run typecheck
 npm run build
 ```
+
+## Leser als MCP App (Prototyp)
+
+Der Leser für Claude (MCP App, `ui://philo/reader/<hash>`; der Hash der gebauten Datei steht in der URI, weil claude.ai die Ansicht nach URI zwischenspeichert) liegt in `src/mcp-app/` und nutzt
+`book.css`, `reader.css` und `lib/` mit. Er hat kein Login und speichert kein Token: alle Daten
+kommen über die Host-Brücke (`callServerTool`: `get_chapter`, `web_login`).
+
+```bash
+npm run build:mcp-app   # schreibt ../app/mcp_server/ui/reader.html (eine Datei, eingecheckt)
+```
+
+Nach jeder Änderung an `src/mcp-app/` neu bauen und `reader.html` mit einchecken: das
+Docker-Image hat kein Node und liefert die Datei so aus, wie sie im Repo liegt.
+
+Test-Host ohne Claude: `npm run dev`, dann
+`/src/mcp-app/dev-host.html?pid=<paragraph_id>` (Quellcode) oder mit `&built=1` (gebaute Datei).
+Er ahmt die Brücke nach: `get_chapter` aus der lokalen API, `web_login` ist gefälscht.
+
+Server-Seite: `app/mcp_server/reader_app.py` (Tools `open_reader`, `get_chapter`, Ressource mit
+`_meta.ui`). `ui.domain` wird pro Anfrage aus dem Host berechnet, weil Claude sie aus der genauen
+Connector-URL ableitet (`sha256("https://<host>/mcp")[:32].claudemcpcontent.com`).

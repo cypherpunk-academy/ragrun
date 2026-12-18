@@ -59,41 +59,49 @@ function Seg<T extends string>({ label, value, options, onChange }: {
   );
 }
 
-/** K5: context menu for the current paragraph or a text selection. */
-export function ContextMenu({ pos, head, selection, onAsk, onComment, onProtocol }: {
+/** K5: context menu for the current paragraph or a text selection.
+ *  `settings="app"` (reader inside Claude): only the font size; the host sets the theme
+ *  and there is no Philo client to choose. */
+export function ContextMenu({ pos, head, selection, onAsk, onComment, onProtocol, settings = "web" }: {
   pos: Pos; head: ReactNode; selection: boolean;
-  onAsk: () => void; onComment: () => void; onProtocol: () => void;
+  onAsk?: () => void; onComment?: () => void; onProtocol: () => void;
+  settings?: "web" | "app";
 }) {
+  const web = settings === "web";
   const [theme, setT] = useState<Theme>(getTheme());
   const [size, setS] = useState<Size>(getSize());
-  const [client, setC] = useState<PhiloClient>(getClient());
+  const [client, setC] = useState<PhiloClient>(() => (web ? getClient() : "claude"));
   return (
     <Popup pos={pos} label="Kontextmenü">
       <div className="menu-head">{head}</div>
-      <Item icon="✦" label="Philo fragen" onClick={onAsk} />
-      <Item icon="✎" label={selection ? "Kommentar zur Auswahl" : "Kommentar anlegen"} onClick={onComment} />
+      {onAsk && <Item icon="✦" label="Philo fragen" onClick={onAsk} />}
+      {onComment && <Item icon="✎" label={selection ? "Kommentar zur Auswahl" : "Kommentar anlegen"} onClick={onComment} />}
       <Item icon="☰" label="Protokoll" onClick={onProtocol} />
       <div className="menu-sep" />
       <div className="menu-label">Einstellungen</div>
-      <Seg label="Darstellung" value={theme} options={[["default", "Hell"], ["dark", "Dunkel"]]}
-           onChange={(v) => { setTheme(v); setT(v); }} />
+      {web && (
+        <Seg label="Darstellung" value={theme} options={[["default", "Hell"], ["dark", "Dunkel"]]}
+             onChange={(v) => { setTheme(v); setT(v); }} />
+      )}
       <Seg label="Schrift" value={size} options={[["base", "A"], ["l", "A+"], ["xl", "A++"]]}
            onChange={(v) => { setSize(v); setS(v); }} />
-      <Seg label="Philo-Client" value={client} options={[["claude", "claude.ai"], ["copy", "Kopieren"]]}
-           onChange={(v) => { setClient(v); setC(v); }} />
+      {web && (
+        <Seg label="Philo-Client" value={client} options={[["claude", "claude.ai"], ["copy", "Kopieren"]]}
+             onChange={(v) => { setClient(v); setC(v); }} />
+      )}
     </Popup>
   );
 }
 
 /** K6 card menu (hamburger). */
 export function CardMenu({ pos, title, onRename, onPhilo, onDelete }: {
-  pos: Pos; title: string; onRename: () => void; onPhilo: () => void; onDelete: () => void;
+  pos: Pos; title: string; onRename: () => void; onPhilo?: () => void; onDelete: () => void;
 }) {
   return (
     <Popup pos={pos} label="Kommentar-Menü">
       <div className="menu-head">{title}</div>
       <Item icon="✎" label="Kommentar umbenennen" onClick={onRename} />
-      <Item icon="✦" label="Mit Philo bearbeiten" onClick={onPhilo} />
+      {onPhilo && <Item icon="✦" label="Mit Philo bearbeiten" onClick={onPhilo} />}
       <div className="menu-sep" />
       <Item icon="🗑" label="Löschen" onClick={onDelete} danger />
     </Popup>

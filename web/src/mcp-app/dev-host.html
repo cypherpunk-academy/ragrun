@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Philo-Leser · Test-Host</title>
+  <style>
+    body { margin: 0; font: 14px system-ui, sans-serif; background: #eee; }
+    #bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #222; color: #ddd; align-items: center; }
+    #bar input { width: 22rem; }
+    #stage { padding: 12px; }
+    #frame { display: block; border: 1px solid #aaa; background: #fff; margin: 0 auto; }
+    #log { white-space: pre-wrap; font: 12px ui-monospace, monospace; padding: 8px 12px; max-height: 10rem; overflow: auto; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <label>paragraph_id <input id="pid"></label>
+    <button id="start">open_reader</button>
+    <label><input type="checkbox" id="full" checked> fullscreen angeboten</label>
+    <select id="width"><option>320</option><option>375</option><option selected>600</option><option>900</option></select>
+    <select id="theme"><option>light</option><option>dark</option></select>
+    <button id="inline">inline</button>
+    <label>go_to_paragraph Nr. <input id="n" type="number" style="width:4rem"></label><button id="go">los</button>
+  </div>
+  <pre id="log"></pre>
+  <div id="stage"><iframe id="frame" title="Leser"></iframe></div>
+  <script type="module" src="./dev-host.ts"></script>
+</body>
+</html>

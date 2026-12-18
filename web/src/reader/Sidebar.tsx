@@ -3,6 +3,7 @@ import { ClaudeLoginButton } from "../pages/ClaudeLogin";
 import "@github/markdown-toolbar-element";
 import type { Comment, Paragraph, ProtocolEntry } from "../lib/types";
 import { firstWords, fmtDate, rangeLabel } from "../lib/format";
+import { Markdown } from "../lib/markdown";
 import { Hamburger } from "./icons";
 
 export type Draft = {
@@ -29,6 +30,10 @@ type ListProps = {
   currentN: number | null;
   viewN: number;
   openId: string | null;
+  /** Comment shown in full (reader inside Claude: a tap unfolds the card, there is no editor). */
+  expandedId?: string | null;
+  /** Text when there are no comments. */
+  emptyText?: string;
   renaming: string | null;
   confirmDelete: string | null;
   signedIn: boolean;
@@ -74,7 +79,8 @@ export function CommentList(props: ListProps) {
     const range = c.from_paragraph_number != null && c.to_paragraph_number != null && c.from_paragraph_number !== c.to_paragraph_number
       ? rangeLabel(c.from_paragraph_number, c.to_paragraph_number) : null;
     return (
-      <div key={key} className={"card" + (props.openId === c.id ? " is-open" : "")} tabIndex={0}
+      <div key={key} className={"card" + (props.openId === c.id ? " is-open" : "") + (props.expandedId === c.id ? " is-expanded" : "")}
+           tabIndex={0} aria-expanded={props.expandedId !== undefined ? props.expandedId === c.id : undefined}
            onClick={(e) => { if (!(e.target as HTMLElement).closest("button, input")) props.onOpen(c); }}
            onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) props.onOpen(c); }}>
         {props.renaming === key ? (
@@ -86,7 +92,7 @@ export function CommentList(props: ListProps) {
                  }}
                  onBlur={(e) => props.onRenameDone(c, e.currentTarget.value, true)} />
         ) : <div className="card-title">{c.title || "Ohne Titel"}</div>}
-        <div className="card-text">{c.content}</div>
+        <Markdown className="card-text" text={c.content ?? ""} />
         <div className="card-meta">
           <span>{fmtDate(c.updated_at)}</span>
           {range && <span className="also">{range}</span>}
@@ -118,7 +124,7 @@ export function CommentList(props: ListProps) {
           {withComments.length > 0 && <div className="group-label">Absätze</div>}
         </>
       )}
-      {comments.length === 0 && <div className="empty">Noch keine Kommentare. Rechtsklick auf einen Absatz oder ⋯ oben rechts.</div>}
+      {comments.length === 0 && <div className="empty">{props.emptyText ?? "Noch keine Kommentare. Rechtsklick auf einen Absatz oder ⋯ oben rechts."}</div>}
       {withComments.map((p) => (
         <div key={p.id}>
           <button className={"p-row" + (p.number === anchor ? " in-view" : "") + (p.number === currentN ? " is-current" : "")}
@@ -229,7 +235,8 @@ export function CommentEditor({ paragraphs, draft, dirty, saving, error, wholeLa
 
 export function ProtocolPanel({ entries, citation, paragraphs, onAppend, onClose, onJump }: {
   entries: ProtocolEntry[] | null; citation: string; paragraphs: Paragraph[];
-  onAppend: (text: string) => Promise<boolean>; onClose: () => void; onJump: (n: number) => void;
+  /** Without onAppend the protocol is read-only (reader inside Claude: Philo appends). */
+  onAppend?: (text: string) => Promise<boolean>; onClose: () => void; onJump: (n: number) => void;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -242,7 +249,7 @@ export function ProtocolPanel({ entries, citation, paragraphs, onAppend, onClose
       {entries?.map((e) => (
         <div className="proto-entry" key={e.entry_id}>
           <div className="d">{fmtDate(e.created_at, true)}</div>
-          <div className="t">{e.content}</div>
+          <Markdown className="t" text={e.content ?? ""} />
           {e.from_paragraph_number != null && (
             <span className="ref" onClick={() => onJump(e.from_paragraph_number!)}>
               {e.from_paragraph_number}| · {words(e.from_paragraph_number)}
@@ -250,15 +257,21 @@ export function ProtocolPanel({ entries, citation, paragraphs, onAppend, onClose
           )}
         </div>
       ))}
-      <label htmlFor="protoNew">Eintrag anhängen</label>
-      <textarea id="protoNew" style={{ minHeight: "6rem" }} placeholder="Notiz zum Vortrag …" value={text}
-                onChange={(e) => setText(e.target.value)} />
+      {onAppend && (
+        <>
+          <label htmlFor="protoNew">Eintrag anhängen</label>
+          <textarea id="protoNew" style={{ minHeight: "6rem" }} placeholder="Notiz zum Vortrag …" value={text}
+                    onChange={(e) => setText(e.target.value)} />
+        </>
+      )}
       <div className="actions">
         <button className="btn" onClick={onClose}>Schließen</button>
-        <button className="btn primary" disabled={!text.trim() || busy}
-                onClick={async () => { setBusy(true); if (await onAppend(text.trim())) setText(""); setBusy(false); }}>
-          Anhängen
-        </button>
+        {onAppend && (
+          <button className="btn primary" disabled={!text.trim() || busy}
+                  onClick={async () => { setBusy(true); if (await onAppend(text.trim())) setText(""); setBusy(false); }}>
+            Anhängen
+          </button>
+        )}
       </div>
     </div>
   );
