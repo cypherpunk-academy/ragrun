@@ -78,10 +78,32 @@ def _web_base() -> str:
     return (settings.web_app_base_url or "").strip().rstrip("/")
 
 
-async def open_reader(paragraph_id: str) -> CallToolResult:
+async def _first_paragraph_id(source_id: str) -> str | None:
+    from app.db.session import get_engine
+    from app.services.web_reader_service import load_chapter
+
+    chapter = await asyncio.to_thread(load_chapter, get_engine(), source_id=source_id)
+    paras = (chapter or {}).get("paragraphs") or []
+    return str(paras[0]["id"]) if paras else None
+
+
+async def open_reader(paragraph_id: str | None = None, source_id: str | None = None) -> CallToolResult:
     from .tools import get_passage
 
     pid = (paragraph_id or "").strip()
+    sid = (source_id or "").strip()
+    if not pid and sid:
+        pid = await _first_paragraph_id(sid) or ""
+        if not pid:
+            return CallToolResult(
+                content=[TextContent(type="text", text=f"Kein Text im Korpus fuer source_id {sid}.")],
+                is_error=True,
+            )
+    if not pid:
+        return CallToolResult(
+            content=[TextContent(type="text", text="paragraph_id oder source_id angeben.")],
+            is_error=True,
+        )
     passage = await get_passage(paragraph_id=pid)
     if not isinstance(passage, dict) or passage.get("error") or not passage.get("paragraph_id"):
         err = (passage or {}).get("error") if isinstance(passage, dict) else None

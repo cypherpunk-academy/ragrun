@@ -111,9 +111,18 @@ vollstaendig lesen, bevor ein Satz als fehlend gilt; nicht woertlich vorlesen.
 `get_lecture_originals` nur, wenn der Nutzer nach Tafelzeichnung, Zeichnung, \
 Manuskript, Scan oder Original fragt — sonst diese Links nicht nennen und nicht \
 an eine Nachschrift haengen. Bei Treffern: Markdown `[label](url)`.
-`search_ga` / `search_ga_summaries`: frei nutzen, wenn der Korpus zu duenn ist \
-oder der Nutzer die GA / Gesamtausgabe nennt. Nicht nachfragen; Korpus bleibt \
-Vorrang wegen der Links.
+`search_ga` / `search_ga_summaries` erst, wenn `search_corpus` zur Frage keine \
+passenden `hits` liefert, der Vortrag laut `find_lectures` `has_chunks: false` hat \
+oder der Nutzer die GA / Gesamtausgabe nennt. Dann nicht nachfragen. Hat ein \
+Vortrag `has_chunks: true`, Wortlaut und Belege aus dem Korpus holen \
+(`search_corpus(query=…, source_id=…)`, `get_passage`), nicht aus der GA.
+
+## Leser
+„Oeffne / zeig / lies den Vortrag …“: Vortrag mit `find_lectures` (Datum, Ort, \
+Titel) oder `search_corpus` finden, dann `open_reader`. Eine bestimmte Stelle: \
+`search_corpus(query=…, source_id=…)`, dann `open_reader(paragraph_id=…)`; \
+ganzer Vortrag ohne Stelle: `open_reader(source_id=…)`. Ist der Leser offen, \
+mit `go_to_paragraph` blaettern statt neu oeffnen.
 
 ## Umfang und Schreiben
 Fragt der Nutzer nach einer Seite, einem Absatz, einem Vortrag oder dem Wortlaut, \
@@ -919,17 +928,26 @@ def _register_tools(mcp: MCPServer) -> None:
     from .reader_app import open_reader as reader_open_reader
 
     @mcp.tool(name="open_reader", meta=OPEN_READER_META)
-    async def tool_open_reader(paragraph_id: str) -> CallToolResult:
-        """Open the Philo reader at a paragraph, beside the conversation.
+    async def tool_open_reader(
+        paragraph_id: str | None = None,
+        source_id: str | None = None,
+    ) -> CallToolResult:
+        """Open the Philo reader at a paragraph or a lecture, beside the conversation.
 
         Use when the user wants to read a lecture or chapter ("öffne den
         Vortrag", "zeig mir die Stelle"). paragraph_id from search_corpus,
-        get_passage or a handoff. Returns the paragraph text, zitierform and
-        return_url; clients with MCP Apps also show the whole text. To move an
-        open reader, use its go_to_paragraph tool instead of reopening.
+        get_passage or a handoff; or source_id from find_lectures (has_chunks
+        true) or search_corpus to open at the first paragraph. Returns the
+        paragraph text, zitierform and return_url; clients with MCP Apps also
+        show the whole text. To move an open reader, use its go_to_paragraph
+        tool instead of reopening.
+
+        Args:
+            paragraph_id: Paragraph UUID to open at and highlight.
+            source_id: Lecture or book UUID; used when paragraph_id is empty.
         """
         try:
-            return await reader_open_reader(paragraph_id=paragraph_id)
+            return await reader_open_reader(paragraph_id=paragraph_id, source_id=source_id)
         except Exception as exc:
             err = _tool_infra_error(exc)
             return CallToolResult(

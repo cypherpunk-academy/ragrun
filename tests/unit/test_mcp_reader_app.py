@@ -34,7 +34,7 @@ def test_claude_domain_matches_docs_example() -> None:
 def test_tool_meta(hosts) -> None:
     tools = {t.name: t.model_dump(by_alias=True, exclude_none=True) for t in asyncio.run(_server().list_tools())}
     assert tools["open_reader"]["_meta"]["ui"]["resourceUri"] == READER_URI
-    assert tools["open_reader"]["inputSchema"]["required"] == ["paragraph_id"]
+    assert set(tools["open_reader"]["inputSchema"]["properties"]) == {"paragraph_id", "source_id"}
     # Whole chapters stay out of the model's tool list.
     assert tools["get_chapter"]["_meta"]["ui"]["visibility"] == ["app"]
     assert "visibility" not in tools["web_login"].get("_meta", {}).get("ui", {})
@@ -134,3 +134,26 @@ def test_get_chapter_uses_load_chapter(hosts, monkeypatch) -> None:
     assert asyncio.run(reader_app.get_chapter(source_id="x", segment="1"))["code"] == "not_found"
     assert "error" in asyncio.run(reader_app.get_chapter())
     assert calls[0] == {"source_id": None, "segment": None, "paragraph_id": "p-1"}
+
+
+def test_open_reader_by_source_id_opens_first_paragraph(hosts, monkeypatch) -> None:
+    async def fake_first(sid):
+        return "p-1" if sid == "s-1" else None
+
+    async def fake_get_passage(**kw):
+        assert kw == {"paragraph_id": "p-1"}
+        return _passage()
+
+    monkeypatch.setattr(reader_app, "_first_paragraph_id", fake_first)
+    monkeypatch.setattr("app.mcp_server.tools.get_passage", fake_get_passage)
+    assert asyncio.run(reader_app.open_reader(source_id="s-1")).structured_content["paragraph_id"] == "p-1"
+    assert asyncio.run(reader_app.open_reader(source_id="none")).is_error
+    assert asyncio.run(reader_app.open_reader()).is_error
+
+
+def test_instructions_route_lectures_to_corpus_and_reader() -> None:
+    from app.mcp_server.server import _SERVER_INSTRUCTIONS as text
+
+    assert "open_reader(source_id=" in text
+    assert "has_chunks: true" in text
+    assert "frei nutzen, wenn der Korpus zu duenn ist" not in text
