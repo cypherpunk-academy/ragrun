@@ -39,7 +39,7 @@ export default function ReaderHeader({ chapter, count, sidebarOpen, onToggleSide
                   <span key={i}>
                     {i > 0 && <span className="book-header-sep">·</span>}
                     {isAuthor ? (
-                      <Link className="book-header-keep book-header-link" to={`/autor/${author.slug}`} state={authorState}>{part}</Link>
+                      <Link className="book-header-keep book-header-link book-header-author" to={`/autor/${author.slug}`} state={authorState}>{part}</Link>
                     ) : (
                       <span className={isTail ? "book-header-tail" : "book-header-keep"}>{part}</span>
                     )}

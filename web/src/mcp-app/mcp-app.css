@@ -62,7 +62,7 @@ html[data-theme="dark"] .mr-error { color: #f2b8b5; }
 }
 .mr-arrow:hover:not(:disabled) { background: var(--surface-2); }
 .mr-arrow:disabled { opacity: 0.25; cursor: default; }
-.mr-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.mr-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .mr-scroll .book-paragraph { scroll-margin-top: 1rem; }
 .mr-full main.book-card { max-width: var(--text-width); margin: 1rem auto 2rem; }
 .mr-dock { flex: none; margin: 0; padding: 0.5rem 0.25rem; border-top: 1px solid var(--line); }
@@ -92,7 +92,12 @@ html[data-theme="dark"] .mr-error { color: #f2b8b5; }
 .mr-full .menu-item { min-height: 44px; }
 .mr-full .menu .seg button { min-height: 36px; min-width: 44px; }
 /* Paragraph marks sit inside the card on narrow panels (no margin to the right). */
-@media (max-width: 1000px) { .mr-full .c-mark { right: 0; top: -0.9rem; } .mr-full .c-add { display: inline-flex; } }
+@media (max-width: 1000px) { .mr-full .c-mark { right: 0; top: -0.9rem; } .mr-full .c-add { display: inline-flex; right: -0.25rem; top: -1.25rem; } }
+/* narrow panel: count under the bubble, author left out of the header line */
+@media (max-width: 640px) {
+  .mr-full .mr-icon:first-child { flex-direction: column; gap: 0; }
+  .mr-full .mr-icon:first-child .badge { font-size: 0.62rem; height: 0.95rem; min-width: 0.95rem; padding: 0 0.2rem; margin: 0; }
+}
 
 /* ---- sources (show_sources): card in the conversation, bar in the reader ---- */
 .mr-sources { padding-top: calc(0.75rem + var(--safe-top, 0px)); }
