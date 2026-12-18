@@ -6,7 +6,7 @@ import type { Comment, NavEntry, ProtocolEntry } from "../lib/types";
 import { CardMenu, ContextMenu } from "../reader/Menus";
 import { CommentEditor, CommentList, ProtocolPanel, commentCovers, type Draft } from "../reader/Sidebar";
 import { Bubble, Dots, Pen, Plus } from "../reader/icons";
-import { notes, ToolError, type ReaderChapter } from "./bridge";
+import { notes, ToolError, type ReaderChapter, type SourceRef } from "./bridge";
 
 type Sel = { text: string; n: number; to: number };
 type Editing = { type: "comment"; draft: Draft; baseline: Draft } | { type: "protocol" } | null;
@@ -28,6 +28,8 @@ const sameDraft = (a: Draft, b: Draft) =>
   a.title.trim() === b.title.trim() && a.content === b.content && a.from === b.from && a.to === b.to;
 
 type Props = {
+  /** Sources of an answer (show_sources): a bar to jump between them. */
+  refs: SourceRef[];
   chapter: ReaderChapter | null;
   error: string | null;
   currentId: string | null;
@@ -64,6 +66,7 @@ export default function FullReader(props: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLElement>(null);
+  const refsRef = useRef<HTMLElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const renameStarted = useRef(0);
 
@@ -90,13 +93,14 @@ export default function FullReader(props: Props) {
   useEffect(() => {
     const root = document.documentElement.style;
     const measure = () => {
-      const bar = barRef.current, dock = dockRef.current;
+      const bar = refsRef.current ?? barRef.current, dock = dockRef.current;
       if (bar) root.setProperty("--header-height", `${bar.getBoundingClientRect().bottom}px`);
       if (dock) root.setProperty("--dock-height", `${window.innerHeight - dock.getBoundingClientRect().top}px`);
     };
     measure();
     const ro = new ResizeObserver(measure);
     if (barRef.current) ro.observe(barRef.current);
+    if (refsRef.current) ro.observe(refsRef.current);
     if (dockRef.current) ro.observe(dockRef.current);
     window.addEventListener("resize", measure);
     return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
@@ -372,6 +376,19 @@ export default function FullReader(props: Props) {
           <Dots />
         </button>
       </header>
+
+      {props.refs.length > 0 && (
+        <nav className="mr-refs" aria-label="Belege" ref={refsRef}>
+          <span className="mr-refs-label">Belege</span>
+          {props.refs.map((r) => (
+            <button key={r.n} type="button" className="mr-ref" title={r.zitierform}
+                    aria-current={r.paragraph_id === currentId ? "true" : undefined}
+                    onClick={() => props.onGoTo(r.paragraph_id)}>
+              {r.n}
+            </button>
+          ))}
+        </nav>
+      )}
 
       <aside className="sidebar" aria-label="Kommentare und Bearbeiten">
         <div className="tabs" role="tablist">

@@ -102,7 +102,9 @@ function Reader() {
         return;
       }
       setOpen(sc);
-      void goTo(sc.paragraph_id);
+      // A sources card stays small: the chapter loads when the reader opens.
+      if (sc.refs?.length) setTargetId(sc.paragraph_id);
+      else void goTo(sc.paragraph_id);
     };
     app.onhostcontextchanged = (ctx) => setHost((h) => ({ ...h, ...ctx }));
     app.onlisttools = async () => ({
@@ -156,6 +158,11 @@ function Reader() {
     root.setProperty("--safe-bottom", `${s?.bottom ?? 0}px`);
     root.setProperty("--safe-left", `${s?.left ?? 0}px`);
   }, [host, mode]);
+
+  // Fullscreen without text yet (a sources card was tapped): load the target's chapter.
+  useEffect(() => {
+    if (mode === "fullscreen" && open && !chapter && !error) void goTo(state.current.targetId ?? open.paragraph_id);
+  }, [mode, open, chapter, error, goTo]);
 
   // ---- derived ----------------------------------------------------------
   const paragraphs: Paragraph[] = useMemo(() => chapter?.paragraphs ?? [], [chapter]);
@@ -236,6 +243,26 @@ function Reader() {
     </button>
   );
 
+  const refs = open?.refs ?? [];
+
+  if (mode === "inline" && refs.length > 0) {
+    return (
+      <div className="mr mr-inline mr-sources">
+        <ol className="mr-refs-list">
+          {refs.map((r) => (
+            <li key={r.n}><span className="mr-ref-n">[{r.n}]</span> {r.zitierform}</li>
+          ))}
+        </ol>
+        <div className="mr-actions">
+          <button type="button" className="mr-btn mr-primary" disabled={busy === "browser"} onClick={readWhole}>
+            {refs.length === 1 ? "Beleg im Leser öffnen" : `${refs.length} Belege im Leser öffnen`}
+          </button>
+        </div>
+        {notice && <p className="mr-notice" role="status">{notice}</p>}
+      </div>
+    );
+  }
+
   if (mode === "inline") {
     const idx = target ? paragraphs.indexOf(target) : -1;
     const shown: Paragraph[] = idx >= 0
@@ -269,7 +296,7 @@ function Reader() {
   const fixedH = host?.containerDimensions && "height" in host.containerDimensions
     ? host.containerDimensions.height : undefined;
   return (
-    <FullReader chapter={chapter} error={error} currentId={targetId} jump={jump} busy={busy} notice={notice}
+    <FullReader refs={refs} chapter={chapter} error={error} currentId={targetId} jump={jump} busy={busy} notice={notice}
                 height={fixedH} citation={zitierformOf(chapter, open, null)}
                 onSelect={setTargetId} onJump={(id) => void goTo(id)} onGoTo={(id) => void goTo(id)}
                 onTurn={(nav) => void turn(nav)} onDiscuss={(d) => void discuss(d)}
