@@ -73,3 +73,23 @@ html[data-theme="dark"] .mr-error { color: #f2b8b5; }
   .mr-full main.book-card { margin: 0; padding: 1rem 0.85rem 2rem; border: 0; border-radius: 0; }
   .mr-full .book-card h1 { font-size: 1.35em; }
 }
+
+/* ---- fullscreen: comment sidebar as in the web reader, between header and dock ---- */
+.mr-icon { font-size: 1rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.15rem; }
+.mr-icon svg { width: 1.15rem; height: 1.15rem; }
+.mr-icon[aria-expanded="true"] { background: var(--surface-2); }
+.mr-icon .badge { margin-left: -0.1rem; }
+.mr-full .sidebar { bottom: var(--dock-height, 0px); }
+@media (max-width: 1099px) {
+  body.sidebar-open .mr-full .backdrop { inset: var(--header-height) 0 var(--dock-height, 0px) 0; }
+}
+@media (min-width: 1100px) {
+  body.sidebar-open .mr-scroll { padding-left: var(--sidebar-width); }
+}
+.mr-full .tab, .mr-full .card .hamb, .mr-full .p-row { min-height: 44px; }
+.mr-full .c-mark { min-height: 32px; }
+.mr-full .sel-btn { height: 44px; padding: 0 0.9rem; }
+.mr-full .menu-item { min-height: 44px; }
+.mr-full .menu .seg button { min-height: 36px; min-width: 44px; }
+/* Paragraph marks sit inside the card on narrow panels (no margin to the right). */
+@media (max-width: 1000px) { .mr-full .c-mark { right: 0; top: -0.9rem; } .mr-full .c-add { display: inline-flex; } }
