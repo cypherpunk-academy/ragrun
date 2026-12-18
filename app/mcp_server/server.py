@@ -288,6 +288,10 @@ class PhiloMCPServer(MCPServer):
         if str(uri) != READER_URI or not isinstance(results, list | tuple):
             return results
         meta = resource_ui_meta()
+        logger.info(
+            "MCP app resource read uri=%s domain=%s bytes=%d",
+            uri, meta["ui"].get("domain"), sum(len(r.content) for r in results),
+        )
         return [ReadResourceContents(content=r.content, mime_type=r.mime_type, meta=meta) for r in results]
 
 
@@ -1092,8 +1096,75 @@ def create_mcp_app() -> Starlette:
             allowed_hosts=mcp_allowed_hosts(),
         )
 
-    return mcp.streamable_http_app(
+    app = mcp.streamable_http_app(
         streamable_http_path="/",
         stateless_http=True,
         transport_security=transport_security,
     )
+    return _McpMethodLog(app)  # type: ignore[return-value]
+
+
+class _McpMethodLog:
+    """Log JSON-RPC methods and the client's MCP Apps support (no params, no tokens).
+
+    Stateless HTTP leaves no session to ask later, so ``initialize`` is the one
+    place where Claude says whether it renders ``io.modelcontextprotocol/ui``.
+    """
+
+    _KEEP = {"initialize", "resources/read", "resources/list", "tools/call", "tools/list"}
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    def __getattr__(self, name: str):  # keep Starlette attributes (router, state, …)
+        return getattr(self.app, name)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http" or scope.get("method") != "POST":
+            await self.app(scope, receive, send)
+            return
+        chunks: list[dict] = []
+        body = b""
+        while True:
+            message = await receive()
+            chunks.append(message)
+            if message["type"] != "http.request":
+                break
+            body += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+        _log_rpc(body)
+
+        async def replay():
+            return chunks.pop(0) if chunks else await receive()
+
+        await self.app(scope, replay, send)
+
+
+def _log_rpc(body: bytes) -> None:
+    import json
+
+    try:
+        data = json.loads(body or b"null")
+    except ValueError:
+        return
+    for msg in data if isinstance(data, list) else [data]:
+        if not isinstance(msg, dict) or msg.get("method") not in _McpMethodLog._KEEP:
+            continue
+        params = msg.get("params") or {}
+        method = msg["method"]
+        if method == "initialize":
+            caps = params.get("capabilities") or {}
+            ui = (caps.get("extensions") or {}).get("io.modelcontextprotocol/ui")
+            info = params.get("clientInfo") or {}
+            logger.info(
+                "MCP initialize client=%s/%s protocol=%s extensions=%s ui=%s",
+                info.get("name"), info.get("version"), params.get("protocolVersion"),
+                sorted((caps.get("extensions") or {}).keys()), json.dumps(ui)[:300],
+            )
+        elif method == "resources/read":
+            logger.info("MCP rpc resources/read uri=%s", params.get("uri"))
+        elif method == "tools/call":
+            logger.info("MCP rpc tools/call name=%s", params.get("name"))
+        else:
+            logger.info("MCP rpc %s", method)
