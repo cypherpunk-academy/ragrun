@@ -93,3 +93,21 @@ html[data-theme="dark"] .mr-error { color: #f2b8b5; }
 .mr-full .menu .seg button { min-height: 36px; min-width: 44px; }
 /* Paragraph marks sit inside the card on narrow panels (no margin to the right). */
 @media (max-width: 1000px) { .mr-full .c-mark { right: 0; top: -0.9rem; } .mr-full .c-add { display: inline-flex; } }
+
+/* ---- sources (show_sources): card in the conversation, bar in the reader ---- */
+.mr-sources { padding-top: calc(0.75rem + var(--safe-top, 0px)); }
+.mr-refs-list { list-style: none; margin: 0; padding: 0; font: 0.88rem/1.4 var(--ui-font); color: var(--muted, inherit); }
+.mr-refs-list li { padding: 0.15rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mr-ref-n { color: var(--accent); font-weight: 600; }
+.mr-refs {
+  flex: none; display: flex; align-items: center; gap: 0.4rem; overflow-x: auto;
+  padding: 0.35rem calc(0.75rem + var(--safe-right, 0px)) 0.35rem calc(0.75rem + var(--safe-left, 0px));
+  border-bottom: 1px solid var(--line); background: var(--surface); font: 0.85rem var(--ui-font);
+}
+.mr-refs-label { color: var(--p-num-color); margin-right: 0.2rem; }
+.mr-ref {
+  flex: none; min-width: 44px; min-height: 36px; padding: 0 0.6rem; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--accent); font: 600 0.85rem var(--ui-font); cursor: pointer;
+}
+.mr-ref[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+html[data-theme="dark"] .mr-ref[aria-current="true"] { color: #1a1208; }

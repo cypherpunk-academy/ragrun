@@ -219,3 +219,45 @@ def test_reader_uri_carries_the_build_hash():
     digest = hashlib.sha256(reader_app._HTML_PATH.read_bytes()).hexdigest()[:10]
     assert reader_app.READER_URI == f"ui://philo/reader/{digest}"
     assert reader_app.OPEN_READER_META["ui"]["resourceUri"] == reader_app.READER_URI
+
+
+def test_instructions_ask_back_on_a_bare_handoff():
+    from app.mcp_server.server import _build_mcp_server
+
+    text = _build_mcp_server().instructions
+    assert "Ohne eigene Frage" in text and "hoechstens ein Satz" in text
+
+
+def test_show_sources_opens_a_card_with_the_sources(monkeypatch):
+    import asyncio
+    from app.mcp_server import reader_app
+    from app.mcp_server.server import _build_mcp_server
+
+    m = _build_mcp_server()
+    tools = {t.name: t for t in asyncio.run(m.list_tools())}
+    assert tools["show_sources"].meta["ui"]["resourceUri"] == reader_app.SOURCES_URI
+    assert asyncio.run(m.read_resource(reader_app.SOURCES_URI))[0].meta["ui"]["preferredDisplayMode"] == "inline"
+    assert asyncio.run(m.read_resource(reader_app.READER_URI))[0].meta["ui"]["preferredDisplayMode"] == "fullscreen"
+
+    async def fake_passage(paragraph_id=None, **_):
+        if paragraph_id == "bad":
+            return {"error": "not found"}
+        n = int(paragraph_id[1:])
+        return {"paragraph_id": paragraph_id, "source_id": "s1", "segment_index": 3, "paragraph_number": n,
+                "citation": {"zitierform": f"Vortrag 4, Abs. {n}", "return_url": f"https://x/passage/{paragraph_id}"}}
+
+    monkeypatch.setattr("app.mcp_server.tools.get_passage", fake_passage)
+    res = asyncio.run(reader_app.show_sources(["p5", "bad", "p9"]))
+    refs = res.structured_content["refs"]
+    assert [(r["n"], r["paragraph_number"]) for r in refs] == [(1, 5), (3, 9)]  # numbering kept
+    assert res.structured_content["paragraph_id"] == "p5"
+    assert "Vortrag 4, Abs. 9" in res.content[0].text and "passage/" not in res.content[0].text
+    assert asyncio.run(reader_app.show_sources([])).is_error
+
+
+def test_instructions_route_sources_and_handoffs_to_the_reader():
+    from app.mcp_server.server import _build_mcp_server
+
+    text = _build_mcp_server().instructions
+    assert "show_sources(refs=" in text
+    assert "`get_handoff`, dann \\\n" not in text and "open_reader(paragraph_id=…)` an der Stelle" in text

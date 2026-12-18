@@ -28,6 +28,8 @@ def _html_version() -> str:
 
 
 READER_URI = f"ui://philo/reader/{_html_version()}"
+# Same view, opened as a small card in the conversation (show_sources).
+SOURCES_URI = f"ui://philo/sources/{_html_version()}"
 MIME_TYPE = "text/html;profile=mcp-app"
 _HTML_PATH = Path(__file__).parent / "ui" / "reader.html"
 
@@ -51,11 +53,11 @@ def claude_domain(connector_url: str) -> str:
     return f"{digest}.claudemcpcontent.com"
 
 
-def resource_ui_meta(base: str | None = None) -> dict[str, Any]:
-    """``_meta.ui`` for the reader resource; ``domain`` follows the request host."""
+def resource_ui_meta(base: str | None = None, preferred: str = "fullscreen") -> dict[str, Any]:
+    """``_meta.ui`` for a reader resource; ``domain`` follows the request host."""
     ui: dict[str, Any] = {
         "availableDisplayModes": ["inline", "fullscreen"],
-        "preferredDisplayMode": "fullscreen",
+        "preferredDisplayMode": preferred,
         "prefersBorder": True,
         # Data arrives over the host bridge; only the reader's web fonts load.
         "csp": {
@@ -70,6 +72,8 @@ def resource_ui_meta(base: str | None = None) -> dict[str, Any]:
 
 
 OPEN_READER_META = {"ui": {"resourceUri": READER_URI}, "ui/resourceUri": READER_URI}
+SHOW_SOURCES_META = {"ui": {"resourceUri": SOURCES_URI}, "ui/resourceUri": SOURCES_URI}
+VIEW_PREFERENCE = {READER_URI: "fullscreen", SOURCES_URI: "inline"}
 APP_ONLY_META = {"ui": {"visibility": ["app"]}}
 
 
@@ -94,6 +98,60 @@ async def _first_paragraph_id(source_id: str) -> str | None:
     chapter = await asyncio.to_thread(load_chapter, get_engine(), source_id=source_id)
     paras = (chapter or {}).get("paragraphs") or []
     return str(paras[0]["id"]) if paras else None
+
+
+MAX_REFS = 12
+
+
+async def _ref_entries(ids: list[str]) -> list[dict[str, Any]]:
+    """[1], [2], … of an answer: zitierform and place of each paragraph, in order."""
+    from .tools import get_passage
+
+    passages = await asyncio.gather(*(get_passage(paragraph_id=i) for i in ids), return_exceptions=True)
+    out: list[dict[str, Any]] = []
+    for n, (pid, passage) in enumerate(zip(ids, passages), start=1):
+        if not isinstance(passage, dict) or passage.get("error") or not passage.get("paragraph_id"):
+            continue
+        citation = passage.get("citation") or {}
+        out.append({
+            "n": n,
+            "paragraph_id": pid,
+            "source_id": str(passage["source_id"]),
+            "segment_index": passage.get("segment_index"),
+            "paragraph_number": passage.get("paragraph_number"),
+            "zitierform": str(citation.get("zitierform") or passage.get("segment_title") or ""),
+            "return_url": str(citation.get("return_url") or ""),
+        })
+    return out
+
+
+async def show_sources(refs: list[str]) -> CallToolResult:
+    """Card with an answer's corpus sources; a tap opens the reader at [1]."""
+    ids = [r.strip() for r in (refs or []) if isinstance(r, str) and r.strip()][:MAX_REFS]
+    entries = await _ref_entries(ids) if ids else []
+    if not entries:
+        return CallToolResult(
+            content=[TextContent(type="text", text="Keine Belege aus dem Korpus gefunden (paragraph_id aus search_corpus angeben).")],
+            is_error=True,
+        )
+    first = entries[0]
+    path = web_path(first["source_id"], first["segment_index"], first["paragraph_id"])
+    base = _web_base()
+    lines = [f"Belege im Leser: {len(entries)}. Nichts weiter dazu schreiben."]
+    lines += [f"[{r['n']}] {r['zitierform']}" for r in entries]
+    structured = {
+        "paragraph_id": first["paragraph_id"],
+        "source_id": first["source_id"],
+        "segment_index": first["segment_index"],
+        "paragraph_number": first["paragraph_number"],
+        "zitierform": first["zitierform"],
+        "return_url": first["return_url"],
+        "web_path": path,
+        "web_url": f"{base}{path}" if base else "",
+        "text": "",
+        "refs": entries,
+    }
+    return CallToolResult(content=[TextContent(type="text", text="\n".join(lines))], structured_content=structured)
 
 
 async def open_reader(paragraph_id: str | None = None, source_id: str | None = None) -> CallToolResult:

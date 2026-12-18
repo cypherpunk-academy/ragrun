@@ -16,6 +16,18 @@ export type OpenResult = {
   web_path: string;
   web_url: string;
   text: string;
+  /** show_sources: the answer's sources [1], [2], … */
+  refs?: SourceRef[];
+};
+
+export type SourceRef = {
+  n: number;
+  paragraph_id: string;
+  source_id: string;
+  segment_index: number | null;
+  paragraph_number: number | null;
+  zitierform: string;
+  return_url: string;
 };
 
 export const app = new App(
