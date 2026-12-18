@@ -53,7 +53,7 @@ npm run build
 
 ## Leser als MCP App (Prototyp)
 
-Der Leser für Claude (MCP App, `ui://philo/reader`) liegt in `src/mcp-app/` und nutzt
+Der Leser für Claude (MCP App, `ui://philo/reader/<hash>`; der Hash der gebauten Datei steht in der URI, weil claude.ai die Ansicht nach URI zwischenspeichert) liegt in `src/mcp-app/` und nutzt
 `book.css`, `reader.css` und `lib/` mit. Er hat kein Login und speichert kein Token: alle Daten
 kommen über die Host-Brücke (`callServerTool`: `get_chapter`, `web_login`).
 
