@@ -1,31 +1,20 @@
-// Fullscreen view of the MCP App reader: whole text, context menu, comment sidebar, protocol.
-// Reuses the web reader's components (Sidebar, Menus); data comes through the host bridge.
+// Fullscreen view of the MCP App reader: whole text, comments and protocol to read.
+// Writing goes through Claude ("Neuer Kommentar …" with a marked paragraph); the reader only
+// renames and deletes. Reuses the web reader's Sidebar and Menus; data comes through the host bridge.
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
-import { firstWords, rangeLabel } from "../lib/format";
+import { firstWords } from "../lib/format";
 import type { Comment, NavEntry, ProtocolEntry } from "../lib/types";
 import { CardMenu, ContextMenu } from "../reader/Menus";
-import { CommentEditor, CommentList, ProtocolPanel, commentCovers, type Draft } from "../reader/Sidebar";
-import { Bubble, Dots, Pen, Plus } from "../reader/icons";
-import { notes, ToolError, type ReaderChapter, type SourceRef } from "./bridge";
+import { CommentList, ProtocolPanel, commentCovers } from "../reader/Sidebar";
+import { Bubble, Dots } from "../reader/icons";
+import { app, notes, ToolError, type ReaderChapter, type SourceRef } from "./bridge";
 
-type Sel = { text: string; n: number; to: number };
-type Editing = { type: "comment"; draft: Draft; baseline: Draft } | { type: "protocol" } | null;
-type MenuState = { x: number; y: number; sel: Sel | null } | null;
+type MenuState = { x: number; y: number } | null;
 type CardMenuState = { x: number; y: number; comment: Comment; key: string } | null;
 
-/** What "Mit Philo besprechen" sends: a passage (optionally marked text) or a comment. */
-export type Discuss = { n: number | null; to?: number | null; marked?: string | null } | { comment: Comment };
-
 const WIDE = 1100;
-
-function draftOf(c: Comment): Draft {
-  return {
-    id: c.id, version: c.version, title: c.title ?? "", content: c.content ?? "",
-    from: c.from_paragraph_number, to: c.to_paragraph_number, anchorStatus: c.anchor_status,
-  };
-}
-const sameDraft = (a: Draft, b: Draft) =>
-  a.title.trim() === b.title.trim() && a.content === b.content && a.from === b.from && a.to === b.to;
+/** Comments change in the chat (Philo writes them): refresh while the sidebar is open. */
+const REFRESH_MS = 15000;
 
 type Props = {
   /** Sources of an answer (show_sources): a bar to jump between them. */
@@ -43,7 +32,6 @@ type Props = {
   onJump: (id: string) => void;
   onGoTo: (paragraphId: string) => void;
   onTurn: (nav: NavEntry) => void;
-  onDiscuss: (d: Discuss) => void;
   onBrowser: () => void;
   onNotice: (text: string | null) => void;
 };
@@ -54,16 +42,13 @@ export default function FullReader(props: Props) {
   const [protocol, setProtocol] = useState<ProtocolEntry[] | null>(null);
   const [viewN, setViewN] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= WIDE);
-  const [tab, setTab] = useState<"list" | "edit">("list");
-  const [editing, setEditing] = useState<Editing>(null);
-  const [saving, setSaving] = useState(false);
-  const [editError, setEditError] = useState<{ text: string; reload: boolean } | null>(null);
+  const [tab, setTab] = useState<"list" | "protocol">("list");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const [cardMenu, setCardMenu] = useState<CardMenuState>(null);
   const [refsOpen, setRefsOpen] = useState(true);
-  const [selBtn, setSelBtn] = useState<{ x: number; y: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLElement>(null);
@@ -76,19 +61,49 @@ export default function FullReader(props: Props) {
   const currentN = paragraphs.find((p) => p.id === currentId)?.number ?? null;
   const isLecture = chapter?.source_type === "lecture";
   const wholeLabel = isLecture ? "Ganzer Vortrag" : "Ganzes Kapitel";
+  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-  // ---- comments of this chapter ------------------------------------------
+  // ---- comments and protocol of this chapter -------------------------------
   const reloadComments = useCallback(async () => {
-    if (!chapter) { setComments([]); return [] as Comment[]; }
+    if (!chapter) { setComments([]); return; }
     const { comments } = await notes.comments(chapter.source_id, chapter.segment_index);
     setComments(comments);
-    return comments;
+  }, [chapter]);
+
+  const reloadProtocol = useCallback(async () => {
+    if (!chapter) return;
+    const { entries } = await notes.protocol(chapter.source_id, chapter.segment_index);
+    setProtocol(entries);
   }, [chapter]);
 
   useEffect(() => {
-    setEditing(null); setTab("list"); setProtocol(null); setConfirmDelete(null); setRenaming(null);
-    reloadComments().catch((e) => onNotice(`Kommentare: ${e instanceof Error ? e.message : e}`));
+    setProtocol(null); setConfirmDelete(null); setRenaming(null); setExpandedId(null);
+    reloadComments().catch((e) => onNotice(`Kommentare: ${message(e)}`));
   }, [reloadComments, onNotice]);
+
+  useEffect(() => {
+    if (tab === "protocol" && sidebarOpen) reloadProtocol().catch((e) => { setProtocol([]); onNotice(`Protokoll: ${message(e)}`); });
+  }, [tab, sidebarOpen, reloadProtocol, onNotice]);
+
+  // Philo writes in the chat: refresh when the sidebar opens, when the view gets focus again,
+  // and now and then while the sidebar is open.
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      reloadComments().catch(() => undefined);
+      if (tab === "protocol") reloadProtocol().catch(() => undefined);
+    };
+    refresh();
+    const timer = setInterval(refresh, REFRESH_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [sidebarOpen, tab, reloadComments, reloadProtocol]);
 
   // ---- layout: header/dock heights for the fixed sidebar, sidebar class ----
   useEffect(() => {
@@ -155,34 +170,6 @@ export default function FullReader(props: Props) {
     return () => box.removeEventListener("scroll", onScroll);
   }, [paragraphs]);
 
-  // ---- selection ---------------------------------------------------------
-  const currentSelection = useCallback((): Sel | null => {
-    const s = window.getSelection();
-    const text = String(s ?? "").trim();
-    if (!s || !text || !s.rangeCount) return null;
-    const paraOf = (node: Node | null) => {
-      const el = node && (node.nodeType === 1 ? (node as Element) : node.parentElement);
-      const p = el?.closest<HTMLElement>(".book-paragraph");
-      return p && mainRef.current?.contains(p) ? Number(p.dataset.n) : null;
-    };
-    let a = paraOf(s.anchorNode), f = paraOf(s.focusNode);
-    if (a == null && f == null) return null;
-    a ??= f; f ??= a;
-    return { text, n: Math.min(a!, f!), to: Math.max(a!, f!) };
-  }, []);
-
-  useEffect(() => {
-    const onSel = () => {
-      const sel = currentSelection();
-      if (!sel) { setSelBtn(null); return; }
-      const r = window.getSelection()!.getRangeAt(0).getBoundingClientRect();
-      const top = barRef.current?.getBoundingClientRect().bottom ?? 60;
-      setSelBtn({ x: Math.min(window.innerWidth - 130, r.right + 6), y: Math.max(top + 6, r.top - 40) });
-    };
-    document.addEventListener("selectionchange", onSel);
-    return () => document.removeEventListener("selectionchange", onSel);
-  }, [currentSelection]);
-
   // ---- close menus: click outside, Esc -------------------------------------
   useEffect(() => {
     const onClick = () => { setMenu(null); setCardMenu(null); };
@@ -199,7 +186,6 @@ export default function FullReader(props: Props) {
 
   // ---- actions -------------------------------------------------------------
   const targetN = () => currentN ?? viewN ?? paragraphs[0]?.number ?? 1;
-  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   function jumpTo(n: number) {
     const id = idOf(n);
@@ -207,85 +193,9 @@ export default function FullReader(props: Props) {
     if (window.innerWidth < WIDE) setSidebarOpen(false);
   }
 
-  function openComment(c: Comment) {
-    const d = draftOf(c);
-    setEditing({ type: "comment", draft: d, baseline: d });
-    setEditError(null);
-    setSidebarOpen(true);
-    setTab("edit");
-  }
-
-  function newComment(n: number, quote = "", to = n) {
-    const end = Math.max(n, to);
-    const d: Draft = {
-      id: null, version: 0, title: `Kommentar zu ${end > n ? rangeLabel(n, end) : `${n}|`}`,
-      content: quote ? `„${quote}“\n\n` : "", from: n, to: end, anchorStatus: "ok",
-    };
-    setEditing({ type: "comment", draft: d, baseline: { ...d, title: "", content: "" } });
-    setEditError(null);
-    setSidebarOpen(true);
-    setTab("edit");
-    setTimeout(() => {
-      const t = document.getElementById("edText") as HTMLTextAreaElement | null;
-      if (t) { t.focus(); t.selectionStart = t.value.length; }
-    }, 50);
-  }
-
   function openProtocol() {
-    setEditing({ type: "protocol" });
     setSidebarOpen(true);
-    setTab("edit");
-    setProtocol(null);
-    if (chapter) {
-      notes.protocol(chapter.source_id, chapter.segment_index)
-        .then((r) => setProtocol(r.entries))
-        .catch((e) => { setProtocol([]); onNotice(`Protokoll: ${message(e)}`); });
-    }
-  }
-
-  function closeEditor() { setEditing(null); setTab("list"); setEditError(null); }
-
-  async function saveComment() {
-    if (!chapter || editing?.type !== "comment") return;
-    const { draft, baseline } = editing;
-    setSaving(true); setEditError(null);
-    try {
-      let args: Record<string, unknown>;
-      if (!draft.id) {
-        args = draft.from == null
-          ? { title: draft.title.trim() || null, content: draft.content, source_id: chapter.source_id, segment_index: chapter.segment_index }
-          : { title: draft.title.trim() || null, content: draft.content, from_paragraph_id: idOf(draft.from), to_paragraph_id: idOf(draft.to) };
-      } else {
-        const fields: string[] = [];
-        args = { comment_id: draft.id, expected_version: draft.version };
-        if (draft.title.trim() !== baseline.title.trim()) { fields.push("title"); args.title = draft.title.trim() || null; }
-        if (draft.content !== baseline.content) { fields.push("content"); args.content = draft.content; }
-        if (draft.from !== baseline.from || draft.to !== baseline.to) {
-          if (draft.from == null) args.remove_paragraphs = true;
-          else { fields.push("paragraphs"); args.from_paragraph_id = idOf(draft.from); args.to_paragraph_id = idOf(draft.to); }
-        }
-        args.fields = fields;
-      }
-      const saved = await notes.save(args);
-      const d = draftOf(saved);
-      setEditing({ type: "comment", draft: d, baseline: d });
-      await reloadComments();
-      onNotice("Gespeichert.");
-    } catch (e) {
-      if (e instanceof ToolError && e.code === "conflict") {
-        setEditError({ text: "Der Kommentar wurde inzwischen geändert, etwa von Philo.", reload: true });
-      } else {
-        setEditError({ text: message(e), reload: false });
-      }
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function reloadEditing() {
-    if (editing?.type !== "comment" || !editing.draft.id) return;
-    const fresh = (await reloadComments()).find((c) => c.id === editing.draft.id);
-    if (fresh) openComment(fresh); else closeEditor();
+    setTab("protocol");
   }
 
   async function renameDone(c: Comment, value: string | null, viaBlur = false) {
@@ -308,7 +218,7 @@ export default function FullReader(props: Props) {
     if (!yes) return;
     try {
       await notes.remove(c.id);
-      if (editing?.type === "comment" && editing.draft.id === c.id) closeEditor();
+      if (expandedId === c.id) setExpandedId(null);
       await reloadComments();
       onNotice("Kommentar gelöscht.");
     } catch (e) {
@@ -316,26 +226,17 @@ export default function FullReader(props: Props) {
     }
   }
 
-  async function appendProtocol(text: string) {
-    if (!chapter) return false;
-    try {
-      const r = await notes.protocol(chapter.source_id, chapter.segment_index, text, idOf(currentN));
-      setProtocol(r.entries);
-      onNotice("Eintrag angehängt.");
-      return true;
-    } catch (e) {
-      onNotice(message(e));
-      return false;
-    }
+  // Links in comments open through the host (the view itself may not navigate).
+  function openMarkdownLink(e: RMouseEvent) {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".md a[href]");
+    if (!a) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void app.openLink({ url: a.href }).catch(() => undefined);
   }
 
   // ---- render --------------------------------------------------------------
-  const openId = editing?.type === "comment" ? editing.draft.id : null;
-  const menuHead = (sel: Sel | null): ReactNode => {
-    if (sel) {
-      const short = sel.text.length > 70 ? sel.text.slice(0, 70) + " …" : sel.text;
-      return <>Auswahl in {sel.to > sel.n ? rangeLabel(sel.n, sel.to) : `${sel.n}|`}: <q>{short}</q></>;
-    }
+  const menuHead = (): ReactNode => {
     const n = targetN();
     return <>{n}| · {firstWords(paragraphs.find((p) => p.number === n)?.html ?? "", 5)}</>;
   };
@@ -377,7 +278,7 @@ export default function FullReader(props: Props) {
                   e.stopPropagation();
                   const r = e.currentTarget.getBoundingClientRect();
                   setCardMenu(null);
-                  setMenu(menu ? null : { x: r.right - 260, y: r.bottom + 6, sel: null });
+                  setMenu(menu ? null : { x: r.right - 260, y: r.bottom + 6 });
                 }}>
           <Dots />
         </button>
@@ -398,23 +299,22 @@ export default function FullReader(props: Props) {
         </nav>
       )}
 
-      <aside className="sidebar" aria-label="Kommentare und Bearbeiten">
+      <aside className="sidebar" aria-label="Kommentare und Protokoll" onClickCapture={openMarkdownLink}>
         <div className="tabs" role="tablist">
-          <button className="tab" role="tab" aria-selected={tab === "list"} title="Kommentare" onClick={() => setTab("list")}>
+          <button className="tab" role="tab" aria-selected={tab === "list"} onClick={() => setTab("list")}>
             <Bubble /><span>Kommentare</span>
           </button>
-          {editing && (
-            <button className="tab" role="tab" aria-selected={tab === "edit"} title="Bearbeiten"
-                    onClick={(e) => { if ((e.target as HTMLElement).classList.contains("x")) closeEditor(); else setTab("edit"); }}>
-              <Pen /><span>{editing.type === "protocol" ? "Protokoll" : "Bearbeiten"}</span>
-              <span className="x" title="Schließen">×</span>
-            </button>
-          )}
+          <button className="tab" role="tab" aria-selected={tab === "protocol"} onClick={() => setTab("protocol")}>
+            <span>Protokoll</span>
+          </button>
         </div>
         {tab === "list" && (
-          <CommentList paragraphs={paragraphs} comments={comments} currentN={currentN} viewN={viewN} openId={openId}
+          <CommentList paragraphs={paragraphs} comments={comments} currentN={currentN} viewN={viewN}
+                       openId={expandedId} expandedId={expandedId}
+                       emptyText="Noch keine Kommentare. Absatz antippen und Philo im Chat sagen, was du notieren willst."
                        renaming={renaming} confirmDelete={confirmDelete} signedIn loginReturn=""
-                       wholeLabel={wholeLabel} onJump={jumpTo} onOpen={openComment}
+                       wholeLabel={wholeLabel} onJump={jumpTo}
+                       onOpen={(c) => setExpandedId((id) => (id === c.id ? null : c.id))}
                        onCardMenu={(e, c, key) => {
                          setMenu(null);
                          const r = e.currentTarget.getBoundingClientRect();
@@ -422,24 +322,10 @@ export default function FullReader(props: Props) {
                        }}
                        onRenameDone={renameDone} onDelete={deleteDone} />
         )}
-        {tab === "edit" && (
-          <div className="panel" id="panel-edit">
-            {editing?.type === "comment" && (
-              <CommentEditor paragraphs={paragraphs} draft={editing.draft} saving={saving} wholeLabel={wholeLabel}
-                             dirty={!editing.draft.id || !sameDraft(editing.draft, editing.baseline)}
-                             error={editError?.text ?? null} onReload={editError?.reload ? reloadEditing : null}
-                             targetN={targetN()}
-                             onChange={(d) => setEditing({ ...editing, draft: d })}
-                             onSave={saveComment} onClose={closeEditor}
-                             onPhilo={() => {
-                               const c = comments.find((x) => x.id === editing.draft.id);
-                               if (c) props.onDiscuss({ comment: c });
-                             }} />
-            )}
-            {editing?.type === "protocol" && (
-              <ProtocolPanel entries={protocol} citation={props.citation} paragraphs={paragraphs}
-                             onAppend={appendProtocol} onClose={closeEditor} onJump={jumpTo} />
-            )}
+        {tab === "protocol" && (
+          <div className="panel" id="panel-protocol">
+            <ProtocolPanel entries={protocol} citation={props.citation} paragraphs={paragraphs}
+                           onClose={() => setTab("list")} onJump={jumpTo} />
           </div>
         )}
       </aside>
@@ -465,12 +351,11 @@ export default function FullReader(props: Props) {
                 }}
                 onContextMenu={(e) => {
                   const p = (e.target as HTMLElement).closest<HTMLElement>(".book-paragraph");
-                  if (!p) return;
+                  if (!p || String(window.getSelection() ?? "")) return;
                   e.preventDefault();
-                  const sel = currentSelection();
-                  if (!sel) props.onSelect(p.id);
+                  props.onSelect(p.id);
                   setCardMenu(null);
-                  setMenu({ x: e.clientX, y: e.clientY, sel });
+                  setMenu({ x: e.clientX, y: e.clientY });
                 }}>
             <h1>{title}</h1>
             {meta && <p className="book-meta">{meta}</p>}
@@ -480,18 +365,14 @@ export default function FullReader(props: Props) {
                 <p key={p.id} id={p.id} data-n={p.number}
                    className={"book-paragraph" + (p.id === currentId ? " is-current" : "")}>
                   <span className="p-num">{p.number}|</span> <span dangerouslySetInnerHTML={{ __html: p.html }} />
-                  {cs.length > 0 ? (
+                  {cs.length > 0 && (
                     <button type="button" className="c-mark" title={`${cs.length} ${cs.length === 1 ? "Kommentar" : "Kommentare"}`}
                             onClick={(e: RMouseEvent) => {
                               e.stopPropagation();
                               setSidebarOpen(true); setTab("list"); props.onSelect(p.id);
+                              if (cs.length === 1) setExpandedId(cs[0].id);
                             }}>
                       <Bubble w={2} />{cs.length}
-                    </button>
-                  ) : (
-                    <button type="button" className="c-mark c-add" title="Kommentar anlegen" aria-label="Kommentar anlegen"
-                            onClick={(e: RMouseEvent) => { e.stopPropagation(); newComment(p.number); }}>
-                      <Plus />
                     </button>
                   )}
                 </p>
@@ -502,10 +383,6 @@ export default function FullReader(props: Props) {
       </div>
 
       <footer className="mr-actions mr-dock" ref={dockRef}>
-        <button type="button" className="mr-btn" disabled={props.busy === "philo" || !chapter}
-                onClick={() => props.onDiscuss({ n: currentN ?? viewN })}>
-          Mit Philo besprechen
-        </button>
         <button type="button" className="mr-btn" disabled={props.busy === "browser"} onClick={props.onBrowser}>
           Im Browser öffnen
         </button>
@@ -513,31 +390,14 @@ export default function FullReader(props: Props) {
       {props.notice && <p className="mr-notice mr-toast" role="status">{props.notice}</p>}
 
       {menu && (
-        <ContextMenu pos={menu} head={menuHead(menu.sel)} selection={!!menu.sel} settings="app"
-                     onAsk={() => {
-                       const sel = menu.sel; setMenu(null);
-                       props.onDiscuss(sel ? { n: sel.n, to: sel.to, marked: sel.text } : { n: targetN() });
-                     }}
-                     onComment={() => {
-                       const sel = menu.sel; setMenu(null);
-                       if (sel) newComment(sel.n, sel.text, sel.to); else newComment(targetN());
-                     }}
+        <ContextMenu pos={menu} head={menuHead()} selection={false} settings="app"
                      onProtocol={() => { setMenu(null); openProtocol(); }} />
       )}
       {cardMenu && (
         <CardMenu pos={cardMenu} title={cardMenu.comment.title ?? "Ohne Titel"}
                   onRename={() => { renameStarted.current = Date.now(); setRenaming(cardMenu.key); setCardMenu(null); }}
-                  onPhilo={() => { const c = cardMenu.comment; setCardMenu(null); props.onDiscuss({ comment: c }); }}
                   onDelete={() => { setConfirmDelete(cardMenu.key); setCardMenu(null); }} />
       )}
-      <button className={"sel-btn" + (selBtn ? " show" : "")} style={selBtn ? { left: selBtn.x, top: selBtn.y } : undefined}
-              title="Menü zur Auswahl"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                e.stopPropagation();
-                const r = e.currentTarget.getBoundingClientRect();
-                setMenu({ x: r.left, y: r.bottom + 4, sel: currentSelection() });
-              }}>⋯ Auswahl</button>
     </div>
   );
 }

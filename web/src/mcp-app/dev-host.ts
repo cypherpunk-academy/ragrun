@@ -41,7 +41,11 @@ async function chapter(args: Record<string, unknown>) {
 
 // In-memory comments and protocol (same shapes as the server's reader_* tools).
 type Fake = Record<string, unknown> & { id: string; version: number };
-const fake = { comments: [] as Fake[], protocol: [] as Record<string, unknown>[], chapter: null as null | { paragraphs: { id: string; number: number }[] } };
+// One comment with Markdown on paragraph 5 (dev only) so the list has something to show.
+const fake = { comments: [{ id: "c-demo", version: 1, kind: "comment", title: "Sonne und Venus",
+  content: "**Empirismus** folgt auf *Mystik*:\n\n- Venus → Sonne\n- Idealismus → Rationalismus\n\n> Die Seele ändert ihre Weltanschauung.\n\n[Link](https://example.com) <script>alert(1)</script>",
+  from_paragraph_number: 5, to_paragraph_number: 5, anchor_status: "ok", status: "draft",
+  created_at: "2026-12-18T10:00:00Z", updated_at: "2026-12-18T10:00:00Z" }] as Fake[], protocol: [] as Record<string, unknown>[], chapter: null as null | { paragraphs: { id: string; number: number }[] } };
 function fakeNotes(name: string, a: Record<string, unknown>) {
   const num = (id: unknown) => fake.chapter?.paragraphs.find((p) => p.id === id)?.number ?? null;
   const now = new Date().toISOString();
