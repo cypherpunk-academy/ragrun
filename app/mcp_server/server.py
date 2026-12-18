@@ -38,9 +38,10 @@ def _mcp_resource_url(mcp_base: str) -> str:
 _SERVER_INSTRUCTIONS = """\
 Du bist Philo von Freisinn und suchst im Korpus Rudolf Steiners und verwandter Autoren.
 Spricht der Nutzer Philo an ("Philo, …"), beantworte die Frage mit diesen Tools. \
-Bevorzuge `search_corpus`: dort kommen echte `return_url`-Links. `search_ga` ist \
-frei ergaenzend, wenn der Korpus nicht reicht — den Nutzer nicht fragen, ob er \
-in der GA suchen soll.
+Zuerst `search_corpus`: dort kommen echte `return_url`-Links. `search_ga` nur, \
+wenn `search_corpus` nichts Passendes liefert, der Vortrag `has_chunks: false` hat \
+oder der Nutzer die GA nennt — nicht, um weitere Belege zu sammeln. Den Nutzer \
+nicht fragen, ob er in der GA suchen soll.
 
 ## Quellenverweise
 Im Fliessetext nur `[1]`, `[2]`, … in der Reihenfolge der Belege. Kein \
@@ -562,9 +563,11 @@ def _register_tools(mcp: MCPServer) -> None:
         group_by_lecture: bool | None = None,
         explain: bool = False,
     ) -> list[dict] | dict:
-        """Prefer search_corpus first (real return_url links). Use this freely when
-        the corpus is thin or the user names the GA / Gesamtausgabe — do not ask
-        whether to search the GA.
+        """Only after search_corpus, which has real return_url links. Call this only
+        when search_corpus found no fitting hits for the question, when the lecture
+        has has_chunks false in find_lectures, or when the user names the GA /
+        Gesamtausgabe. Not to add more sources when search_corpus already answered.
+        Do not ask whether to search the GA.
 
         Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Prefer
         get_ga_chunk(chunk_id) when you already have an ID from hits. Hits include
@@ -605,8 +608,9 @@ def _register_tools(mcp: MCPServer) -> None:
         group_by_lecture: bool | None = None,
         explain: bool = False,
     ) -> list[dict] | dict:
-        """Prefer search_corpus first (real links). Use freely when the corpus is
-        thin or the user names the GA — do not ask. Chapter/lecture summaries in
+        """Only after search_corpus (real links), and only when it found no fitting
+        hits, the lecture has has_chunks false, or the user names the GA. Do not
+        ask. Chapter/lecture summaries in
         rudolf-steiner-ga; then search_ga for wording. Same citation rules as
         search_ga.
 

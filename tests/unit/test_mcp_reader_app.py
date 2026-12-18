@@ -261,3 +261,15 @@ def test_instructions_route_sources_and_handoffs_to_the_reader():
     text = _build_mcp_server().instructions
     assert "show_sources(refs=" in text
     assert "sofort `open_reader(paragraph_id=<from_paragraph_id der Uebergabe>)`" in text
+
+
+def test_ga_tools_say_corpus_first():
+    import asyncio
+    from app.mcp_server.server import _build_mcp_server
+
+    m = _build_mcp_server()
+    tools = {t.name: t for t in asyncio.run(m.list_tools())}
+    for name in ("search_ga", "search_ga_summaries"):
+        desc = tools[name].description or ""
+        assert desc.startswith("Only after search_corpus") and "freely" not in desc, name
+    assert "frei ergaenzend" not in m.instructions
