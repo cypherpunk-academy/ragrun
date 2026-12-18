@@ -260,4 +260,4 @@ def test_instructions_route_sources_and_handoffs_to_the_reader():
 
     text = _build_mcp_server().instructions
     assert "show_sources(refs=" in text
-    assert "`get_handoff`, dann \\\n" not in text and "open_reader(paragraph_id=…)` an der Stelle" in text
+    assert "sofort `open_reader(paragraph_id=<from_paragraph_id der Uebergabe>)`" in text

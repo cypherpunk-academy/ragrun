@@ -141,9 +141,9 @@ Kommentare und Protokolle lesen mit `list_comments`, `get_comment`, \
 einen Absatz oder einen zusammenhaengenden Bereich (`from_paragraph_id` bis \
 `to_paragraph_id`). Handoff-ID: `get_handoff`; bringt sie eine `comment_id`, \
 den Kommentar mit `get_comment` lesen.
-Handoff aus dem Web-Leser ("… Handoff: …"): `get_handoff`, dann \
-`open_reader(paragraph_id=…)` an der Stelle der Uebergabe (erster Absatz des \
-Bereichs). Ohne eigene Frage (auch `get_handoff` liefert keine `question`): \
+Handoff aus dem Web-Leser ("… Handoff: …"): `get_handoff`, und als naechster \
+Aufruf sofort `open_reader(paragraph_id=<from_paragraph_id der Uebergabe>)`, vor \
+`get_passage` oder einer Suche. Ohne eigene Frage (auch `get_handoff` liefert keine `user_question`): \
 hoechstens ein Satz dazu, was dort steht, dann fragen, was der Nutzer damit machen \
 moechte; keine Deutung, keine Zusammenhaenge, keine Quellenliste. Bringt die \
 Uebergabe eine Frage mit, beantworte sie. "Philo, lass uns ueber diese Stelle \

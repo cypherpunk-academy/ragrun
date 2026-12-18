@@ -13,10 +13,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import logging
+
 from mcp_types import CallToolResult, TextContent
 
 from app.config import settings
 from app.mcp_server.aliases import mcp_resource_url, request_mcp_base
+
+logger = logging.getLogger(__name__)
 
 def _html_version() -> str:
     """Short content hash of the built reader: part of the URI, so hosts that cache
@@ -129,6 +133,8 @@ async def show_sources(refs: list[str]) -> CallToolResult:
     """Card with an answer's corpus sources; a tap opens the reader at [1]."""
     ids = [r.strip() for r in (refs or []) if isinstance(r, str) and r.strip()][:MAX_REFS]
     entries = await _ref_entries(ids) if ids else []
+    # Counts only: whether the model passed paragraph ids the corpus knows.
+    logger.info("show_sources refs=%d found=%d", len(ids), len(entries))
     if not entries:
         return CallToolResult(
             content=[TextContent(type="text", text="Keine Belege aus dem Korpus gefunden (paragraph_id aus search_corpus angeben).")],
