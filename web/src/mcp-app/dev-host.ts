@@ -39,11 +39,47 @@ async function chapter(args: Record<string, unknown>) {
   return r.ok ? { ...(await r.json()), web_url: `http://localhost:5173/lesen/x` } : { error: "chapter not found" };
 }
 
+// In-memory comments and protocol (same shapes as the server's reader_* tools).
+type Fake = Record<string, unknown> & { id: string; version: number };
+const fake = { comments: [] as Fake[], protocol: [] as Record<string, unknown>[], chapter: null as null | { paragraphs: { id: string; number: number }[] } };
+function fakeNotes(name: string, a: Record<string, unknown>) {
+  const num = (id: unknown) => fake.chapter?.paragraphs.find((p) => p.id === id)?.number ?? null;
+  const now = new Date().toISOString();
+  if (name === "reader_comments") return { comments: fake.comments };
+  if (name === "reader_delete_comment") { fake.comments = fake.comments.filter((c) => c.id !== a.comment_id); return { ok: true }; }
+  if (name === "reader_protocol") {
+    if (a.append) fake.protocol.push({ entry_id: crypto.randomUUID(), entry_type: "note", content: a.append, created_at: now,
+      from_paragraph_id: a.from_paragraph_id ?? null, from_paragraph_number: num(a.from_paragraph_id), to_paragraph_number: num(a.from_paragraph_id) });
+    return { entries: fake.protocol };
+  }
+  if (name === "reader_save_comment") {
+    const range = (c: Fake) => {
+      c.from_paragraph_id = a.from_paragraph_id ?? null; c.to_paragraph_id = a.to_paragraph_id ?? a.from_paragraph_id ?? null;
+      c.from_paragraph_number = num(c.from_paragraph_id); c.to_paragraph_number = num(c.to_paragraph_id);
+    };
+    if (!a.comment_id) {
+      const c: Fake = { id: crypto.randomUUID(), kind: "comment", title: a.title ?? null, content: a.content ?? "", status: "draft",
+        version: 1, anchor_status: "ok", created_at: now, updated_at: now };
+      range(c); fake.comments.push(c); return c;
+    }
+    const c = fake.comments.find((x) => x.id === a.comment_id);
+    if (!c) return { error: "comment not found", code: "not_found" };
+    if (c.version !== a.expected_version) return { error: "conflict", code: "conflict" };
+    const f = (a.fields as string[]) ?? [];
+    if (f.includes("title")) c.title = a.title; if (f.includes("content")) c.content = a.content;
+    if (a.remove_paragraphs) { a.from_paragraph_id = null; range(c); } else if (f.includes("paragraphs")) range(c);
+    c.version += 1; c.updated_at = now; return c;
+  }
+  return { error: "unknown", code: "error" };
+}
+
 async function start() {
   const pid = $<HTMLInputElement>("pid").value.trim();
   const ch = await chapter({ paragraph_id: pid });
   const p = ch.paragraphs?.find((x: { id: string }) => x.id === pid);
   // ?built=1 loads the single-file build the Python server serves.
+  await bridge?.close().catch(() => undefined);
+  bridge = null;
   frame.src = new URLSearchParams(location.search).has("built")
     ? builtUrl
     : "./reader.html";
@@ -52,7 +88,8 @@ async function start() {
   bridge = new AppBridge(null, { name: "dev-host", version: "0" }, { openLinks: {}, serverTools: {}, message: {} } as never, { hostContext: ctx });
   bridge.oncalltool = async ({ name, arguments: args }) => {
     log("callServerTool", name, args ?? {});
-    if (name === "get_chapter") return text(JSON.stringify(await chapter(args ?? {})));
+    if (name === "get_chapter") { const ch = await chapter(args ?? {}); fake.chapter = ch; return text(JSON.stringify(ch)); }
+    if (name.startsWith("reader_")) return text(JSON.stringify(fakeNotes(name, args ?? {})));
     if (name === "web_login") return text(JSON.stringify({ url: `http://localhost:5173/anmelden/fake${String(args?.return_path ?? "")}` }));
     return { ...text(`unknown tool ${name}`), isError: true };
   };

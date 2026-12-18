@@ -7,18 +7,35 @@ import { createRoot } from "react-dom/client";
 import { citationOf, readHref } from "../lib/format";
 import type { NavEntry, Paragraph } from "../lib/types";
 import { app, fetchChapter, webLoginUrl, type HostContext, type OpenResult, type ReaderChapter } from "./bridge";
+import FullReader, { type Discuss } from "./FullReader";
 
 const plain = (html: string) =>
   html.replace(/<[^>]+>/g, "").replace(/­/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
-/** zitierform for a paragraph: the server's form when it is the opened chapter, else built locally. */
-function zitierformOf(ch: ReaderChapter | null, open: OpenResult | null, n: number | null): string {
+/** zitierform for a paragraph (or range): the server's form for the opened chapter, else built locally. */
+function zitierformOf(ch: ReaderChapter | null, open: OpenResult | null, n: number | null, to?: number | null): string {
+  const abs = n == null ? null : to != null && to > n ? `${n}–${to}` : `${n}`;
   const sameChapter = ch && open && open.source_id === ch.source_id && open.segment_index === ch.segment_index;
   if (sameChapter && open.zitierform) {
-    return n == null ? open.zitierform.replace(/, Abs\. \d+$/, "") : open.zitierform.replace(/Abs\. \d+$/, `Abs. ${n}`);
+    return abs == null ? open.zitierform.replace(/, Abs\. \d+$/, "") : open.zitierform.replace(/Abs\. \d+$/, `Abs. ${abs}`);
   }
-  if (ch) return n == null ? citationOf(ch) : `${citationOf(ch)}, Abs. ${n}`;
+  if (ch) return abs == null ? citationOf(ch) : `${citationOf(ch)}, Abs. ${abs}`;
   return open?.zitierform ?? "";
+}
+
+/** Text for sendMessage: one line of request, the marked text quoted (kept short). */
+function discussText(d: Discuss, ch: ReaderChapter | null, open: OpenResult | null): string | null {
+  if ("comment" in d) {
+    const c = d.comment;
+    const where = zitierformOf(ch, open, c.from_paragraph_number, c.to_paragraph_number);
+    return `Philo, lass uns meinen Kommentar „${c.title ?? "Ohne Titel"}“ zu ${where} bearbeiten (comment_id ${c.id}).`;
+  }
+  const pid = ch?.paragraphs.find((p) => p.number === d.n)?.id ?? open?.paragraph_id;
+  if (!pid) return null;
+  let text = `Philo, lass uns über diese Stelle sprechen: ${zitierformOf(ch, open, d.n, d.to)} (paragraph_id ${pid}).`;
+  const marked = (d.marked ?? "").replace(/[\u00ad\u200b]/g, "").replace(/\s+/g, " ").trim();
+  if (marked) text += `\n\nMarkiert: „${marked.length > 1500 ? marked.slice(0, 1500) + " …" : marked}“`;
+  return text;
 }
 
 function Reader() {
@@ -29,19 +46,22 @@ function Reader() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<"browser" | "philo" | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState<{ id: string; seq: number } | null>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const state = useRef({ chapter, targetId, open });
   state.current = { chapter, targetId, open };
 
   // ---- loading ---------------------------------------------------------
   const loadChapter = useCallback(
-    async (args: { paragraph_id: string } | { source_id: string; segment: string }, focusId?: string) => {
+    // focusId null: no paragraph marked (paging); the text starts at the top.
+    async (args: { paragraph_id: string } | { source_id: string; segment: string }, focusId?: string | null) => {
       setError(null);
       try {
         const ch = await fetchChapter(args);
+        const id = focusId === undefined ? ("paragraph_id" in args ? args.paragraph_id : null) : focusId;
         setChapter(ch);
-        setTargetId(focusId ?? ("paragraph_id" in args ? args.paragraph_id : ch.paragraphs[0]?.id ?? null));
+        setTargetId(id);
+        if (id) setJump((j) => ({ id, seq: (j?.seq ?? 0) + 1 }));
         return ch;
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -55,7 +75,11 @@ function Reader() {
   const goTo = useCallback(
     async (pid: string) => {
       const ch = state.current.chapter;
-      if (ch?.paragraphs.some((p) => p.id === pid)) { setTargetId(pid); return ch; }
+      if (ch?.paragraphs.some((p) => p.id === pid)) {
+        setTargetId(pid);
+        setJump((j) => ({ id: pid, seq: (j?.seq ?? 0) + 1 }));
+        return ch;
+      }
       return loadChapter({ paragraph_id: pid });
     },
     [loadChapter],
@@ -112,6 +136,13 @@ function Reader() {
     app.connect().then(() => setHost(app.getHostContext())).catch((e) => setError(String(e)));
   }, [goTo]);
 
+  // Notices are short-lived, like the web reader's toasts.
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   // ---- host context → theme, safe areas ---------------------------------
   const mode = host?.displayMode === "fullscreen" ? "fullscreen" : "inline";
   const canFullscreen = host?.availableDisplayModes ? host.availableDisplayModes.includes("fullscreen") : false;
@@ -132,17 +163,6 @@ function Reader() {
   const isLecture = (chapter?.source_type ?? "lecture") === "lecture";
   const wholeLabel = isLecture ? "Ganzen Vortrag lesen" : "Ganzes Kapitel lesen";
   const zitierform = zitierformOf(chapter, open, target?.number ?? open?.paragraph_number ?? null);
-
-  // Fullscreen: bring the target paragraph into view whenever it or the chapter changes.
-  useEffect(() => {
-    if (mode !== "fullscreen" || !targetId) return;
-    requestAnimationFrame(() => {
-      const el = document.getElementById(targetId);
-      if (!el) return;
-      el.scrollIntoView({ block: "start" });
-      el.classList.remove("is-flash"); void el.offsetWidth; el.classList.add("is-flash");
-    });
-  }, [mode, targetId, chapter]);
 
   // Inline: the clip has no scrolling of its own; start it at the target with two lines of lead-in.
   useEffect(() => {
@@ -189,13 +209,11 @@ function Reader() {
     await openInBrowser();
   }
 
-  async function discuss() {
-    const n = target?.number ?? open?.paragraph_number ?? null;
-    const pid = targetId ?? open?.paragraph_id;
-    if (!pid) return;
+  async function discuss(d: Discuss = { n: target?.number ?? open?.paragraph_number ?? null }) {
+    const text = discussText(d, chapter, open);
+    if (!text) return;
     setBusy("philo"); setNotice(null);
     try {
-      const text = `Philo, lass uns über diese Stelle sprechen: ${zitierformOf(chapter, open, n)} (paragraph_id ${pid}).`;
       const { isError } = await app.sendMessage({ role: "user", content: [{ type: "text", text }] });
       if (isError) setNotice("Die Nachricht wurde nicht übernommen.");
     } catch {
@@ -208,13 +226,12 @@ function Reader() {
   async function turn(nav: NavEntry) {
     if (!nav) return;
     setNotice(null);
-    await loadChapter({ source_id: nav.source_id, segment: String(nav.segment_index) }, nav.first_paragraph_id);
-    scrollRef.current?.scrollTo({ top: 0 });
+    await loadChapter({ source_id: nav.source_id, segment: String(nav.segment_index) }, null);
   }
 
   // ---- views ------------------------------------------------------------
   const philoBtn = (
-    <button type="button" className="mr-btn" disabled={busy === "philo" || !(targetId ?? open)} onClick={discuss}>
+    <button type="button" className="mr-btn" disabled={busy === "philo" || !(targetId ?? open)} onClick={() => discuss()}>
       Mit Philo besprechen
     </button>
   );
@@ -249,72 +266,14 @@ function Reader() {
     );
   }
 
-  const title = chapter ? chapter.lecture?.title || chapter.segment_title || chapter.source_title : "";
-  const meta = chapter
-    ? isLecture
-      ? [chapter.lecture?.place, chapter.lecture?.date_display].filter(Boolean).join(", ")
-      : chapter.segment_title && chapter.source_title !== chapter.segment_title ? chapter.source_title : ""
-    : "";
-  const parts = chapter ? [...chapter.header.leading, ...chapter.header.tail] : [];
   const fixedH = host?.containerDimensions && "height" in host.containerDimensions
     ? host.containerDimensions.height : undefined;
-
   return (
-    <div className="mr mr-full" style={fixedH ? { height: fixedH } : undefined}>
-      <header className="mr-bar">
-        <button type="button" className="mr-arrow" disabled={!chapter?.prev} onClick={() => turn(chapter?.prev ?? null)}
-                title={chapter?.prev ? `Zurück: ${chapter.prev.title ?? ""}` : undefined} aria-label="Zurück">‹</button>
-        <div className="mr-bar-text">
-          <p className="book-header-line">
-            {parts.map((part, i) => (
-              <span key={i}>{i > 0 && <span className="book-header-sep">·</span>}<span className="book-header-keep">{part}</span></span>
-            ))}
-          </p>
-          {chapter?.header.second_line && (
-            <p className="book-header-secondary">
-              <span className="book-header-secondary-prefix">{chapter.header.second_line.label}:</span>{" "}
-              <span className="book-header-secondary-title">{chapter.header.second_line.title}</span>
-            </p>
-          )}
-        </div>
-        <button type="button" className="mr-arrow" disabled={!chapter?.next} onClick={() => turn(chapter?.next ?? null)}
-                title={chapter?.next ? `Weiter: ${chapter.next.title ?? ""}` : undefined} aria-label="Weiter">›</button>
-      </header>
-      <div className="mr-scroll" ref={scrollRef}>
-        {error && <p className="mr-error">{error}</p>}
-        {!chapter && !error && <div className="mr-skeleton" aria-label="Lädt" />}
-        {chapter && (
-          <main className="book-card"
-                onClick={(e) => {
-                  const t = e.target as HTMLElement;
-                  const ref = t.closest<HTMLAnchorElement>("a.page-ref");
-                  if (ref) {
-                    e.preventDefault();
-                    const pid = ref.getAttribute("href")?.split("/").pop();
-                    if (pid) void goTo(pid);
-                    return;
-                  }
-                  const p = t.closest<HTMLElement>(".book-paragraph");
-                  if (p && !t.closest("a, button") && !String(window.getSelection() ?? "")) setTargetId(p.id);
-                }}>
-            <h1>{title}</h1>
-            {meta && <p className="book-meta">{meta}</p>}
-            {paragraphs.map((p) => (
-              <p key={p.id} id={p.id} className={"book-paragraph" + (p.id === targetId ? " is-current" : "")}>
-                <span className="p-num">{p.number}|</span> <span dangerouslySetInnerHTML={{ __html: p.html }} />
-              </p>
-            ))}
-          </main>
-        )}
-      </div>
-      <footer className="mr-actions mr-dock">
-        {philoBtn}
-        <button type="button" className="mr-btn" disabled={busy === "browser"} onClick={openInBrowser}>
-          Im Browser öffnen
-        </button>
-      </footer>
-      {notice && <p className="mr-notice mr-toast" role="status">{notice}</p>}
-    </div>
+    <FullReader chapter={chapter} error={error} currentId={targetId} jump={jump} busy={busy} notice={notice}
+                height={fixedH} citation={zitierformOf(chapter, open, null)}
+                onSelect={setTargetId} onJump={(id) => void goTo(id)} onGoTo={(id) => void goTo(id)}
+                onTurn={(nav) => void turn(nav)} onDiscuss={(d) => void discuss(d)}
+                onBrowser={() => void openInBrowser()} onNotice={setNotice} />
   );
 }
 

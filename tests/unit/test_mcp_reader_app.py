@@ -163,3 +163,50 @@ def test_server_advertises_mcp_apps_extension(hosts) -> None:
     # Hosts render ui:// views only for servers that negotiate the extension (SEP-2133).
     caps = _server()._lowlevel_server.create_initialization_options().capabilities
     assert "io.modelcontextprotocol/ui" in (caps.extensions or {})
+
+
+# ---- comments and protocol for the reader view ----------------------------
+
+def test_reader_note_tools_are_app_only():
+    import asyncio
+    from app.mcp_server.server import _build_mcp_server
+
+    tools = {t.name: t for t in asyncio.run(_build_mcp_server().list_tools())}
+    for name in ("reader_comments", "reader_save_comment", "reader_delete_comment", "reader_protocol"):
+        assert tools[name].meta["ui"]["visibility"] == ["app"], name
+
+
+def test_reader_notes_need_the_connector_user(monkeypatch):
+    import asyncio
+    from app.mcp_server import reader_app
+
+    monkeypatch.setattr(reader_app, "_user", lambda: None)
+    assert asyncio.run(reader_app.list_comments("s", "1"))["code"] == "not_authenticated"
+    assert asyncio.run(reader_app.save_comment(content="x"))["code"] == "not_authenticated"
+    assert asyncio.run(reader_app.delete_comment("c"))["code"] == "not_authenticated"
+    assert asyncio.run(reader_app.protocol("s", "1"))["code"] == "not_authenticated"
+
+
+def test_reader_save_comment_sends_only_changed_fields(monkeypatch):
+    import asyncio
+    from app.mcp_server import reader_app
+    from app.services import comments_repository as repo
+
+    seen = {}
+    monkeypatch.setattr(reader_app, "_user", lambda: "u1")
+    monkeypatch.setattr("app.db.session.get_engine", lambda: object())
+
+    def fake_update(engine, uid, cid, *, expected_version, changed_by, **kw):
+        seen.update(uid=uid, cid=cid, version=expected_version, by=changed_by, kw=kw)
+        return {"ok": True}
+
+    monkeypatch.setattr(repo, "update_comment", fake_update)
+    monkeypatch.setattr(repo, "get_comment", lambda e, u, c: {"id": c, "version": 3})
+    out = asyncio.run(reader_app.save_comment(
+        comment_id="c1", expected_version=2, title="Neu", content="ignoriert", fields=["title"],
+    ))
+    assert out == {"id": "c1", "version": 3}
+    assert seen == {"uid": "u1", "cid": "c1", "version": 2, "by": "user", "kw": {"title": "Neu"}}
+
+    monkeypatch.setattr(repo, "update_comment", lambda *a, **k: {"ok": False, "error": "conflict", "code": "conflict"})
+    assert asyncio.run(reader_app.save_comment(comment_id="c1", expected_version=1, fields=[]))["code"] == "conflict"

@@ -158,3 +158,157 @@ async def get_chapter(
     base = _web_base()
     chapter["web_url"] = f"{base}{web_path(chapter['source_id'], chapter['segment_index'])}" if base else ""
     return chapter
+
+
+# ---------------------------------------------------------------------------
+# Comments and protocol for the reader view (app only).
+# Same shapes as the web API (app/api/web_api.py), same repository, and the
+# user is the connector's token subject: the view never holds a token.
+# ---------------------------------------------------------------------------
+
+
+def _user() -> str | None:
+    from .tools import _get_user_id
+
+    return _get_user_id()
+
+
+def _err(err: Any) -> dict[str, Any]:
+    from app.services import comments_repository as repo
+
+    if isinstance(err, repo.CommentError):
+        return {"error": err.message, "code": err.code}
+    if isinstance(err, dict):
+        return {"error": str(err.get("error") or "error"), "code": str(err.get("code") or "error")}
+    return {"error": str(err), "code": "error"}
+
+
+_NOT_SIGNED_IN = {"error": "not authenticated", "code": "not_authenticated"}
+
+
+def _segment(source_id: str, segment: str | int) -> int:
+    from app.db.session import get_engine
+    from app.services import comments_repository as repo
+
+    with get_engine().connect() as conn:
+        found = repo.resolve_segment(conn, source_id, str(segment))
+    if found is None:
+        raise repo.CommentError("segment_not_found", "chapter or lecture not found")
+    return found[0]
+
+
+async def list_comments(source_id: str, segment: str) -> dict[str, Any]:
+    from app.db.session import get_engine
+    from app.services import comments_repository as repo
+
+    uid = _user()
+    if not uid:
+        return _NOT_SIGNED_IN
+    try:
+        seg = await asyncio.to_thread(_segment, source_id, segment)
+    except repo.CommentError as err:
+        return _err(err)
+    items = await asyncio.to_thread(
+        repo.list_comments, get_engine(), uid, kind="comment", source_id=source_id, segment_index=seg, limit=200,
+    )
+    return {"comments": items}
+
+
+async def save_comment(
+    comment_id: str | None = None,
+    expected_version: int | None = None,
+    title: str | None = None,
+    content: str | None = None,
+    from_paragraph_id: str | None = None,
+    to_paragraph_id: str | None = None,
+    remove_paragraphs: bool = False,
+    source_id: str | None = None,
+    segment_index: int | None = None,
+    quote: str | None = None,
+    fields: list[str] | None = None,
+) -> dict[str, Any]:
+    """Create (no comment_id) or update a comment; returns the stored comment.
+
+    On update only the names in ``fields`` change (title, content, paragraphs),
+    as the web API's PATCH changes only the fields sent.
+    """
+    from app.db.session import get_engine
+    from app.services import comments_repository as repo
+
+    uid = _user()
+    if not uid:
+        return _NOT_SIGNED_IN
+    engine = get_engine()
+    try:
+        if not comment_id:
+            created = await asyncio.to_thread(
+                repo.create_comment, engine, uid,
+                content=content or "", title=title, kind="comment",
+                from_paragraph_id=from_paragraph_id, to_paragraph_id=to_paragraph_id,
+                source_id=source_id, segment_index=segment_index, quote=quote, created_by="user",
+            )
+            cid = created["id"]
+        else:
+            if expected_version is None:
+                return {"error": "expected_version required", "code": "invalid"}
+            sent = set(fields or [])
+            kwargs: dict[str, Any] = {}
+            if "title" in sent:
+                kwargs["title"] = title
+            if "content" in sent:
+                kwargs["content"] = content
+            if remove_paragraphs:
+                kwargs["paragraphs"] = None
+            elif "paragraphs" in sent:
+                start = from_paragraph_id or to_paragraph_id
+                kwargs["paragraphs"] = (start, to_paragraph_id or start)
+            result = await asyncio.to_thread(
+                repo.update_comment, engine, uid, comment_id,
+                expected_version=expected_version, changed_by="user", **kwargs,
+            )
+            if not result.get("ok"):
+                return _err(result)
+            cid = comment_id
+    except repo.CommentError as err:
+        return _err(err)
+    comment = await asyncio.to_thread(repo.get_comment, engine, uid, cid)
+    return comment or {"error": "comment not found", "code": "not_found"}
+
+
+async def delete_comment(comment_id: str) -> dict[str, Any]:
+    from app.db.session import get_engine
+    from app.services import comments_repository as repo
+
+    uid = _user()
+    if not uid:
+        return _NOT_SIGNED_IN
+    result = await asyncio.to_thread(repo.delete_comment, get_engine(), uid, comment_id)
+    return {"ok": True} if result.get("ok") else _err(result)
+
+
+async def protocol(
+    source_id: str,
+    segment: str,
+    append: str | None = None,
+    from_paragraph_id: str | None = None,
+) -> dict[str, Any]:
+    """Read the protocol of a chapter; with ``append`` add a note first."""
+    from app.db.session import get_engine
+    from app.services import comments_repository as repo
+
+    uid = _user()
+    if not uid:
+        return _NOT_SIGNED_IN
+    engine = get_engine()
+    try:
+        seg = await asyncio.to_thread(_segment, source_id, segment)
+        if append and append.strip():
+            await asyncio.to_thread(
+                repo.append_protocol, engine, uid,
+                source_id=source_id, segment_index=seg, entry_type="note", content=append.strip(),
+                from_paragraph_id=from_paragraph_id, to_paragraph_id=from_paragraph_id,
+            )
+    except repo.CommentError as err:
+        return _err(err)
+    entries = await asyncio.to_thread(repo.list_protocol, engine, uid, source_id, seg)
+    return {"source_id": source_id, "segment_index": seg, "entries": entries}

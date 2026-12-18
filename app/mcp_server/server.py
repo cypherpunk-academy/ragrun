@@ -983,6 +983,74 @@ def _register_tools(mcp: MCPServer) -> None:
         except Exception as exc:
             return _tool_infra_error(exc)
 
+    from . import reader_app as _reader
+
+    @mcp.tool(name="reader_comments", meta=APP_ONLY_META)
+    async def tool_reader_comments(source_id: str, segment: str) -> dict:
+        """The user's comments on one chapter or lecture (reader view only).
+
+        Args:
+            source_id: Source id.
+            segment: Segment index or slug.
+        """
+        try:
+            return await _reader.list_comments(source_id=source_id, segment=segment)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_save_comment", meta=APP_ONLY_META)
+    async def tool_reader_save_comment(
+        comment_id: str | None = None,
+        expected_version: int | None = None,
+        title: str | None = None,
+        content: str | None = None,
+        from_paragraph_id: str | None = None,
+        to_paragraph_id: str | None = None,
+        remove_paragraphs: bool = False,
+        source_id: str | None = None,
+        segment_index: int | None = None,
+        quote: str | None = None,
+        fields: list[str] | None = None,
+    ) -> dict:
+        """Create or update a comment from the reader view (app only).
+
+        Without comment_id: create. With comment_id and expected_version: change
+        only the names in fields (title, content, paragraphs). Returns the comment,
+        or {code: "conflict"} when the version changed.
+        """
+        try:
+            return await _reader.save_comment(
+                comment_id=comment_id, expected_version=expected_version, title=title, content=content,
+                from_paragraph_id=from_paragraph_id, to_paragraph_id=to_paragraph_id,
+                remove_paragraphs=remove_paragraphs, source_id=source_id, segment_index=segment_index,
+                quote=quote, fields=fields,
+            )
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_delete_comment", meta=APP_ONLY_META)
+    async def tool_reader_delete_comment(comment_id: str) -> dict:
+        """Delete a comment after the user confirmed it in the reader view (app only)."""
+        try:
+            return await _reader.delete_comment(comment_id=comment_id)
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
+    @mcp.tool(name="reader_protocol", meta=APP_ONLY_META)
+    async def tool_reader_protocol(
+        source_id: str,
+        segment: str,
+        append: str | None = None,
+        from_paragraph_id: str | None = None,
+    ) -> dict:
+        """Read a chapter's study protocol; with append, add a note first (app only)."""
+        try:
+            return await _reader.protocol(
+                source_id=source_id, segment=segment, append=append, from_paragraph_id=from_paragraph_id,
+            )
+        except Exception as exc:
+            return _tool_infra_error(exc)
+
     @mcp.tool(name="get_handoff")
     async def tool_get_handoff(handoff_id: str) -> dict:
         """Retrieve a handoff from the Philo web reader.
