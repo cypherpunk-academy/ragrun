@@ -127,7 +127,7 @@ async function start() {
         paragraph_id: pid, source_id: ch.source_id, segment_index: ch.segment_index, paragraph_number: p.number,
         zitierform: `Test, Abs. ${p.number}`, return_url: "", web_path: `/lesen/${ch.source_id}/${ch.segment_index}#${pid}`,
         web_url: "", text: p.html,
-        // ?refs=5,4,9 simulates show_sources with these paragraph numbers.
+        // ?refs=5,4,9 simulates open_reader(refs=…) with these paragraph numbers.
         ...(refNums.length ? { refs: refNums.map((num, i) => {
           const q = ch.paragraphs.find((x: { number: number }) => x.number === num);
           return { n: i + 1, paragraph_id: q?.id, source_id: ch.source_id, segment_index: ch.segment_index,
