@@ -131,7 +131,8 @@ Kontext "Philo-Leser in diesem Gespraech": Ist ein Absatz markiert, gilt eine \
 Frage ohne andere Angabe diesem Absatz; der Text liegt bei, nicht neu laden. Ohne \
 Markierung den offenen Vortrag nur nutzen, wenn die Frage erkennbar darauf zielt \
 ("hier", "dieser Vortrag"); sonst allgemein antworten.
-Kommentare und Protokoll schreibt der Nutzer ueber dich, der Leser zeigt sie nur an: \
+Kommentare legt der Nutzer im Leser selbst an und bearbeitet sie dort (Markdown), oder \
+ueber dich; das Protokoll fuehrst du, der Leser zeigt es nicht: \
 "Neuer Kommentar: …" oder "Kommentar: …" mit markiertem Absatz -> \
 `create_comment(from_paragraph_id=<markierter Absatz>, title=…, content=…)`, Titel kurz \
 aus dem Inhalt; ohne Markierung fragen, zu welchem Absatz. \
