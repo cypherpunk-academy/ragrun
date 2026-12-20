@@ -294,7 +294,7 @@ function Reader() {
                 height={fixedH} citation={zitierformOf(chapter, open, null)}
                 onSelect={setTargetId} onJump={(id) => void goTo(id)} onGoTo={(id) => void goTo(id)}
                 onTurn={(nav) => void turn(nav)}
-                onBrowser={() => void openInBrowser()} onNotice={setNotice} />
+                onNotice={setNotice} />
   );
 }
 

@@ -6,7 +6,8 @@ import { firstWords } from "../lib/format";
 import type { Comment, NavEntry } from "../lib/types";
 import { CardMenu, ContextMenu } from "../reader/Menus";
 import { CommentEditor, CommentList, commentCovers, type Draft } from "../reader/Sidebar";
-import { Bubble, Dots } from "../reader/icons";
+import { Bubble, Dots, Plus } from "../reader/icons";
+import { rangeLabel } from "../lib/format";
 import { app, notes, ToolError, type ReaderChapter, type SourceRef } from "./bridge";
 import type { CatalogEntry } from "./Catalog";
 
@@ -42,7 +43,6 @@ type Props = {
   onJump: (id: string) => void;
   onGoTo: (paragraphId: string) => void;
   onTurn: (nav: NavEntry) => void;
-  onBrowser: () => void;
   /** Author or series page in place of the text. */
   onCatalog: (entry: CatalogEntry) => void;
   onNotice: (text: string | null) => void;
@@ -67,7 +67,6 @@ export default function FullReader(props: Props) {
   const mainRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLElement>(null);
   const refsRef = useRef<HTMLElement>(null);
-  const dockRef = useRef<HTMLElement>(null);
   const renameStarted = useRef(0);
 
   const paragraphs = useMemo(() => chapter?.paragraphs ?? [], [chapter]);
@@ -119,19 +118,18 @@ export default function FullReader(props: Props) {
     if (sidebarOpen) reloadComments().catch(() => undefined);
   }, [sidebarOpen, reloadComments]);
 
-  // ---- layout: header/dock heights for the fixed sidebar, sidebar class ----
+  // ---- layout: header height for the fixed sidebar, sidebar class ----
   useEffect(() => {
     const root = document.documentElement.style;
     const measure = () => {
-      const bar = (refsRef.current?.isConnected ? refsRef.current : null) ?? barRef.current, dock = dockRef.current;
+      const bar = (refsRef.current?.isConnected ? refsRef.current : null) ?? barRef.current;
       if (bar) root.setProperty("--header-height", `${bar.getBoundingClientRect().bottom}px`);
-      if (dock) root.setProperty("--dock-height", `${window.innerHeight - dock.getBoundingClientRect().top}px`);
+      root.setProperty("--dock-height", "0px"); // no dock: the text runs to the bottom
     };
     measure();
     const ro = new ResizeObserver(measure);
     if (barRef.current) ro.observe(barRef.current);
     if (refsRef.current) ro.observe(refsRef.current);
-    if (dockRef.current) ro.observe(dockRef.current);
     window.addEventListener("resize", measure);
     return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
   }, [refsOpen, props.refs.length]);
@@ -231,9 +229,38 @@ export default function FullReader(props: Props) {
     setEditing({ draft: d, baseline: d });
   }
 
+  function newComment(n: number) {
+    setCardMenu(null);
+    setSidebarOpen(true);
+    setEditError(null);
+    const d: Draft = { id: null, version: 0, title: `Kommentar zu ${rangeLabel(n, n)}`, content: "", from: n, to: n, anchorStatus: "ok" };
+    setEditing({ draft: d, baseline: { ...d, title: "", content: "" } });
+    setTimeout(() => {
+      const t = document.getElementById("edText") as HTMLTextAreaElement | null;
+      if (t) t.focus();
+    }, 50);
+  }
+
   async function saveEdit() {
-    if (!editing?.draft.id) return;
+    if (!editing) return;
     const { draft, baseline } = editing;
+    if (!draft.id) {
+      if (!draft.content.trim()) { setEditError("Bitte einen Text eingeben."); return; }
+      setSaving(true); setEditError(null);
+      try {
+        const saved = await notes.save(draft.from == null
+          ? { title: draft.title.trim() || null, content: draft.content, source_id: chapter?.source_id, segment_index: chapter?.segment_index }
+          : { title: draft.title.trim() || null, content: draft.content, from_paragraph_id: idOf(draft.from), to_paragraph_id: idOf(draft.to ?? draft.from) });
+        setEditing(null);
+        setExpandedId(saved.id);
+        await reloadComments().catch(() => undefined);
+      } catch (e) {
+        setEditError(message(e));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (sameDraft(draft, baseline)) { setEditing(null); return; }
     const fields: string[] = [];
     const args: Record<string, unknown> = { comment_id: draft.id, expected_version: draft.version };
@@ -379,7 +406,7 @@ export default function FullReader(props: Props) {
         </div>
         {editing ? (
           <CommentEditor paragraphs={paragraphs} draft={editing.draft} saving={saving} wholeLabel={wholeLabel}
-                         dirty={!sameDraft(editing.draft, editing.baseline)} toolbar={false}
+                         dirty={!editing.draft.id || !sameDraft(editing.draft, editing.baseline)} toolbar={false}
                          error={editError} onReload={editError ? reloadEditing : null}
                          targetN={targetN()}
                          onChange={(d) => setEditing({ ...editing, draft: d })}
@@ -435,7 +462,7 @@ export default function FullReader(props: Props) {
                 <p key={p.id} id={p.id} data-n={p.number}
                    className={"book-paragraph" + (p.id === currentId ? " is-current" : "")}>
                   <span className="p-num">{p.number}|</span> <span dangerouslySetInnerHTML={{ __html: p.html }} />
-                  {cs.length > 0 && (
+                  {cs.length > 0 ? (
                     <button type="button" className="c-mark" title={`${cs.length} ${cs.length === 1 ? "Kommentar" : "Kommentare"}`}
                             onClick={(e: RMouseEvent) => {
                               e.stopPropagation();
@@ -443,6 +470,11 @@ export default function FullReader(props: Props) {
                               if (cs.length === 1) setExpandedId(cs[0].id);
                             }}>
                       <Bubble w={2} />{cs.length}
+                    </button>
+                  ) : (
+                    <button type="button" className="c-mark c-add" title="Kommentar anlegen" aria-label="Kommentar anlegen"
+                            onClick={(e: RMouseEvent) => { e.stopPropagation(); newComment(p.number); }}>
+                      <Plus />
                     </button>
                   )}
                 </p>
@@ -452,11 +484,6 @@ export default function FullReader(props: Props) {
         )}
       </div>
 
-      <footer className="mr-actions mr-dock" ref={dockRef}>
-        <button type="button" className="mr-btn" disabled={props.busy === "browser"} onClick={props.onBrowser}>
-          Im Browser öffnen
-        </button>
-      </footer>
       {props.notice && <p className="mr-notice mr-toast" role="status">{props.notice}</p>}
 
       {menu && (
