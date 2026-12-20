@@ -32,8 +32,6 @@ def _html_version() -> str:
 
 
 READER_URI = f"ui://philo/reader/{_html_version()}"
-# Same view, opened as a small card in the conversation (show_sources).
-SOURCES_URI = f"ui://philo/sources/{_html_version()}"
 MIME_TYPE = "text/html;profile=mcp-app"
 _HTML_PATH = Path(__file__).parent / "ui" / "reader.html"
 
@@ -76,8 +74,7 @@ def resource_ui_meta(base: str | None = None, preferred: str = "fullscreen") -> 
 
 
 OPEN_READER_META = {"ui": {"resourceUri": READER_URI}, "ui/resourceUri": READER_URI}
-SHOW_SOURCES_META = {"ui": {"resourceUri": SOURCES_URI}, "ui/resourceUri": SOURCES_URI}
-VIEW_PREFERENCE = {READER_URI: "fullscreen", SOURCES_URI: "inline"}
+VIEW_PREFERENCE = {READER_URI: "fullscreen"}
 APP_ONLY_META = {"ui": {"visibility": ["app"]}}
 
 
@@ -104,7 +101,7 @@ async def _first_paragraph_id(source_id: str) -> str | None:
     return str(paras[0]["id"]) if paras else None
 
 
-MAX_REFS = 12
+MAX_REFS = 30
 
 
 async def _ref_entries(ids: list[str]) -> list[dict[str, Any]]:
@@ -129,41 +126,66 @@ async def _ref_entries(ids: list[str]) -> list[dict[str, Any]]:
     return out
 
 
-async def show_sources(refs: list[str]) -> CallToolResult:
-    """Card with an answer's corpus sources; a tap opens the reader at [1]."""
-    ids = [r.strip() for r in (refs or []) if isinstance(r, str) and r.strip()][:MAX_REFS]
-    entries = await _ref_entries(ids) if ids else []
-    # Counts only: whether the model passed paragraph ids the corpus knows.
-    logger.info("show_sources refs=%d found=%d", len(ids), len(entries))
-    if not entries:
-        return CallToolResult(
-            content=[TextContent(type="text", text="Keine Belege aus dem Korpus gefunden (paragraph_id aus search_corpus angeben).")],
-            is_error=True,
-        )
-    first = entries[0]
-    path = web_path(first["source_id"], first["segment_index"], first["paragraph_id"])
-    base = _web_base()
-    lines = [f"Belege im Leser: {len(entries)}. Nichts weiter dazu schreiben."]
-    lines += [f"[{r['n']}] {r['zitierform']}" for r in entries]
-    structured = {
-        "paragraph_id": first["paragraph_id"],
-        "source_id": first["source_id"],
-        "segment_index": first["segment_index"],
-        "paragraph_number": first["paragraph_number"],
-        "zitierform": first["zitierform"],
-        "return_url": first["return_url"],
-        "web_path": path,
-        "web_url": f"{base}{path}" if base else "",
-        "text": "",
-        "refs": entries,
-    }
-    return CallToolResult(content=[TextContent(type="text", text="\n".join(lines))], structured_content=structured)
+READER_QUESTION_MANY = "🧐 Soll ich alle Quellen oder eine davon im Leser öffnen?"
+READER_QUESTION_ONE = "🧐 Soll ich die Quelle im Leser öffnen?"
 
 
-async def open_reader(paragraph_id: str | None = None, source_id: str | None = None) -> CallToolResult:
+def _strip_return_urls(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {k: _strip_return_urls(v) for k, v in obj.items() if k != "return_url"}
+    if isinstance(obj, list):
+        return [_strip_return_urls(v) for v in obj]
+    return obj
+
+
+def _corpus_paragraph_ids(result: dict[str, Any]) -> list[str]:
+    """Paragraph ids of hits/paragraphs the reader can open (not GA, curated_text, harvest)."""
+    ids: list[str] = []
+    for key in ("hits", "paragraphs"):
+        for item in result.get(key) or []:
+            if isinstance(item, dict) and item.get("paragraph_id") and item.get("chunk_type") not in ("curated_text", "harvest"):
+                ids.append(str(item["paragraph_id"]))
+    if result.get("paragraph_id"):
+        ids.append(str(result["paragraph_id"]))
+    return list(dict.fromkeys(ids))
+
+
+def reader_citations(result: Any, *, reader: bool) -> Any:
+    """For clients that show the reader: no web links, and the closing question instead.
+
+    The source list then has zitierform only (rule: no return_url, no link); "alle"
+    opens the reader with open_reader(refs=…), one number with open_reader(paragraph_id=…).
+    """
+    if not reader or not isinstance(result, dict) or result.get("error"):
+        return result
+    out = _strip_return_urls(result)
+    ids = _corpus_paragraph_ids(result)
+    if ids:
+        question = READER_QUESTION_ONE if len(ids) == 1 else READER_QUESTION_MANY
+        out = {
+            "leser": (
+                "Quellenliste ohne Links (nur zitierform). Am Ende der Antwort als eigene Zeile genau: "
+                f"{question} — \"alle\": open_reader(refs=[paragraph_id von [1], [2], …]); "
+                "eine Nummer: open_reader(paragraph_id=…)."
+            ),
+            **out,
+        }
+    return out
+
+
+async def open_reader(
+    paragraph_id: str | None = None,
+    source_id: str | None = None,
+    refs: list[str] | None = None,
+) -> CallToolResult:
     from .tools import get_passage
 
-    pid = (paragraph_id or "").strip()
+    ref_ids = [r.strip() for r in (refs or []) if isinstance(r, str) and r.strip()][:MAX_REFS]
+    entries = await _ref_entries(ref_ids) if ref_ids else []
+    if ref_ids:
+        # Counts only: whether the model passed paragraph ids the corpus knows.
+        logger.info("open_reader refs=%d found=%d", len(ref_ids), len(entries))
+    pid = (paragraph_id or "").strip() or (entries[0]["paragraph_id"] if entries else "")
     sid = (source_id or "").strip()
     if not pid and sid:
         pid = await _first_paragraph_id(sid) or ""
@@ -173,8 +195,10 @@ async def open_reader(paragraph_id: str | None = None, source_id: str | None = N
                 is_error=True,
             )
     if not pid:
+        msg = ("Keine der Quellen im Korpus gefunden (paragraph_id aus search_corpus angeben)."
+               if ref_ids else "paragraph_id oder source_id angeben.")
         return CallToolResult(
-            content=[TextContent(type="text", text="paragraph_id oder source_id angeben.")],
+            content=[TextContent(type="text", text=msg)],
             is_error=True,
         )
     passage = await get_passage(paragraph_id=pid)
@@ -193,9 +217,13 @@ async def open_reader(paragraph_id: str | None = None, source_id: str | None = N
     path = web_path(source_id, segment_index, pid)
     base = _web_base()
 
-    lines = [f"Leser geöffnet: {zitierform}", "", str(passage.get("text") or "").strip()]
-    if return_url:
-        lines += ["", f"return_url: {return_url}"]
+    if entries:
+        lines = [f"Leser geöffnet mit {len(entries)} Quellen, bei [1]:"]
+        lines += [f"[{r['n']}] {r['zitierform']}" for r in entries]
+    else:
+        lines = [f"Leser geöffnet: {zitierform}", "", str(passage.get("text") or "").strip()]
+        if return_url:
+            lines += ["", f"return_url: {return_url}"]
     structured = {
         "paragraph_id": pid,
         "source_id": source_id,
@@ -207,6 +235,8 @@ async def open_reader(paragraph_id: str | None = None, source_id: str | None = N
         "web_url": f"{base}{path}" if base else "",
         "text": str(passage.get("text") or ""),
     }
+    if entries:
+        structured["refs"] = entries
     return CallToolResult(
         content=[TextContent(type="text", text="\n".join(lines))],
         structured_content=structured,
@@ -234,7 +264,7 @@ async def get_chapter(
 
 
 # ---------------------------------------------------------------------------
-# Comments and protocol for the reader view (app only).
+# Comments for the reader view (app only; Philo keeps the protocol in the background).
 # Same shapes as the web API (app/api/web_api.py), same repository, and the
 # user is the connector's token subject: the view never holds a token.
 # ---------------------------------------------------------------------------
@@ -357,34 +387,6 @@ async def delete_comment(comment_id: str) -> dict[str, Any]:
         return _NOT_SIGNED_IN
     result = await asyncio.to_thread(repo.delete_comment, get_engine(), uid, comment_id)
     return {"ok": True} if result.get("ok") else _err(result)
-
-
-async def protocol(
-    source_id: str,
-    segment: str,
-    append: str | None = None,
-    from_paragraph_id: str | None = None,
-) -> dict[str, Any]:
-    """Read the protocol of a chapter; with ``append`` add a note first."""
-    from app.db.session import get_engine
-    from app.services import comments_repository as repo
-
-    uid = _user()
-    if not uid:
-        return _NOT_SIGNED_IN
-    engine = get_engine()
-    try:
-        seg = await asyncio.to_thread(_segment, source_id, segment)
-        if append and append.strip():
-            await asyncio.to_thread(
-                repo.append_protocol, engine, uid,
-                source_id=source_id, segment_index=seg, entry_type="note", content=append.strip(),
-                from_paragraph_id=from_paragraph_id, to_paragraph_id=from_paragraph_id,
-            )
-    except repo.CommentError as err:
-        return _err(err)
-    entries = await asyncio.to_thread(repo.list_protocol, engine, uid, source_id, seg)
-    return {"source_id": source_id, "segment_index": seg, "entries": entries}
 
 
 # ---------------------------------------------------------------------------

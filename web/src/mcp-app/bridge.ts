@@ -1,7 +1,7 @@
 // Host bridge for the Philo reader as an MCP App. The reader holds no token:
 // every data call goes through callServerTool with the connector's sign-in.
 import { App, type McpUiHostContext } from "@modelcontextprotocol/ext-apps/app-with-deps";
-import type { Author, Chapter, Comment, ProtocolEntry, SeriesPageData } from "../lib/types";
+import type { Author, Chapter, Comment, SeriesPageData } from "../lib/types";
 
 export type ReaderChapter = Chapter & { web_url?: string };
 
@@ -16,7 +16,7 @@ export type OpenResult = {
   web_path: string;
   web_url: string;
   text: string;
-  /** show_sources: the answer's sources [1], [2], … */
+  /** open_reader(refs=…): the answer's sources [1], [2], … */
   refs?: SourceRef[];
 };
 
@@ -64,7 +64,7 @@ export async function webLoginUrl(returnPath: string): Promise<string | null> {
 
 export type HostContext = McpUiHostContext;
 
-// ---- comments and protocol (app-only server tools, same shapes as the web API) ----
+// ---- comments (app-only server tools, same shapes as the web API) ----
 
 export class ToolError extends Error {
   constructor(message: string, readonly code: string) { super(message); }
@@ -83,11 +83,6 @@ export const notes = {
     call<{ comments: Comment[] }>("reader_comments", { source_id: sourceId, segment: String(segment) }),
   save: (args: Record<string, unknown>) => call<Comment>("reader_save_comment", args),
   remove: (id: string) => call<{ ok: boolean }>("reader_delete_comment", { comment_id: id }),
-  protocol: (sourceId: string, segment: number, append?: string, fromParagraphId?: string | null) =>
-    call<{ entries: ProtocolEntry[] }>("reader_protocol", {
-      source_id: sourceId, segment: String(segment),
-      ...(append ? { append, from_paragraph_id: fromParagraphId ?? null } : {}),
-    }),
 };
 
 // ---- public catalog pages (author, series) through the MCP server ----

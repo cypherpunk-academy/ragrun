@@ -1,24 +1,34 @@
-// Fullscreen view of the MCP App reader: whole text, comments and protocol to read.
+// Fullscreen view of the MCP App reader: whole text and comments to read (Philo keeps the protocol).
 // Writing goes through Claude ("Neuer Kommentar …" with a marked paragraph); the reader only
 // renames and deletes. Reuses the web reader's Sidebar and Menus; data comes through the host bridge.
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { firstWords } from "../lib/format";
-import type { Comment, NavEntry, ProtocolEntry } from "../lib/types";
+import type { Comment, NavEntry } from "../lib/types";
 import { CardMenu, ContextMenu } from "../reader/Menus";
-import { CommentList, ProtocolPanel, commentCovers } from "../reader/Sidebar";
-import { Bubble, Dots } from "../reader/icons";
+import { CommentEditor, CommentList, commentCovers, type Draft } from "../reader/Sidebar";
+import { Bubble, Dots, Plus } from "../reader/icons";
+import { rangeLabel } from "../lib/format";
 import { app, notes, ToolError, type ReaderChapter, type SourceRef } from "./bridge";
 import type { CatalogEntry } from "./Catalog";
 
 type MenuState = { x: number; y: number } | null;
 type CardMenuState = { x: number; y: number; comment: Comment; key: string } | null;
 
+function draftOf(c: Comment): Draft {
+  return {
+    id: c.id, version: c.version, title: c.title ?? "", content: c.content ?? "",
+    from: c.from_paragraph_number, to: c.to_paragraph_number, anchorStatus: c.anchor_status,
+  };
+}
+const sameDraft = (a: Draft, b: Draft) =>
+  a.title.trim() === b.title.trim() && a.content === b.content && a.from === b.from && a.to === b.to;
+
 const WIDE = 1100;
 /** Comments change in the chat (Philo writes them): the reader asks again this often while visible. */
 const REFRESH_MS = 15000;
 
 type Props = {
-  /** Sources of an answer (show_sources): a bar to jump between them. */
+  /** Sources of an answer (open_reader with refs): a bar to jump between them. */
   refs: SourceRef[];
   chapter: ReaderChapter | null;
   error: string | null;
@@ -33,7 +43,6 @@ type Props = {
   onJump: (id: string) => void;
   onGoTo: (paragraphId: string) => void;
   onTurn: (nav: NavEntry) => void;
-  onBrowser: () => void;
   /** Author or series page in place of the text. */
   onCatalog: (entry: CatalogEntry) => void;
   onNotice: (text: string | null) => void;
@@ -42,21 +51,22 @@ type Props = {
 export default function FullReader(props: Props) {
   const { chapter, currentId, jump, onNotice } = props;
   const [comments, setComments] = useState<Comment[]>([]);
-  const [protocol, setProtocol] = useState<ProtocolEntry[] | null>(null);
   const [viewN, setViewN] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= WIDE);
-  const [tab, setTab] = useState<"list" | "protocol">("list");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const [cardMenu, setCardMenu] = useState<CardMenuState>(null);
+  /** One comment in the web reader's editor (no format buttons); saving closes it and shows the card. */
+  const [editing, setEditing] = useState<{ draft: Draft; baseline: Draft } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [refsOpen, setRefsOpen] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLElement>(null);
   const refsRef = useRef<HTMLElement>(null);
-  const dockRef = useRef<HTMLElement>(null);
   const renameStarted = useRef(0);
 
   const paragraphs = useMemo(() => chapter?.paragraphs ?? [], [chapter]);
@@ -66,27 +76,17 @@ export default function FullReader(props: Props) {
   const wholeLabel = isLecture ? "Ganzer Vortrag" : "Ganzes Kapitel";
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-  // ---- comments and protocol of this chapter -------------------------------
+  // ---- comments of this chapter ---------------------------------------------
   const reloadComments = useCallback(async () => {
     if (!chapter) { setComments([]); return; }
     const { comments } = await notes.comments(chapter.source_id, chapter.segment_index);
     setComments(comments);
   }, [chapter]);
 
-  const reloadProtocol = useCallback(async () => {
-    if (!chapter) return;
-    const { entries } = await notes.protocol(chapter.source_id, chapter.segment_index);
-    setProtocol(entries);
-  }, [chapter]);
-
   useEffect(() => {
-    setProtocol(null); setConfirmDelete(null); setRenaming(null); setExpandedId(null);
+    setConfirmDelete(null); setRenaming(null); setExpandedId(null); setEditing(null);
     reloadComments().catch((e) => onNotice(`Kommentare: ${message(e)}`));
   }, [reloadComments, onNotice]);
-
-  useEffect(() => {
-    if (tab === "protocol" && sidebarOpen) reloadProtocol().catch((e) => { setProtocol([]); onNotice(`Protokoll: ${message(e)}`); });
-  }, [tab, sidebarOpen, reloadProtocol, onNotice]);
 
   // Philo writes in the chat; the reader only learns of it by asking. Ask when the user comes
   // back to the reader (pointer, touch, focus, visible again) and every 15 s while it is visible,
@@ -98,7 +98,6 @@ export default function FullReader(props: Props) {
       if (!force && Date.now() - lastRefresh.current < 2000) return;
       lastRefresh.current = Date.now();
       reloadComments().catch(() => undefined);
-      if (sidebarOpen && tab === "protocol") reloadProtocol().catch(() => undefined);
     };
     const onEnter = () => refresh();
     const timer = setInterval(() => refresh(true), REFRESH_MS);
@@ -113,25 +112,24 @@ export default function FullReader(props: Props) {
       window.removeEventListener("focus", onEnter);
       document.removeEventListener("visibilitychange", onEnter);
     };
-  }, [sidebarOpen, tab, reloadComments, reloadProtocol]);
+  }, [reloadComments]);
 
   useEffect(() => {
     if (sidebarOpen) reloadComments().catch(() => undefined);
   }, [sidebarOpen, reloadComments]);
 
-  // ---- layout: header/dock heights for the fixed sidebar, sidebar class ----
+  // ---- layout: header height for the fixed sidebar, sidebar class ----
   useEffect(() => {
     const root = document.documentElement.style;
     const measure = () => {
-      const bar = (refsRef.current?.isConnected ? refsRef.current : null) ?? barRef.current, dock = dockRef.current;
+      const bar = (refsRef.current?.isConnected ? refsRef.current : null) ?? barRef.current;
       if (bar) root.setProperty("--header-height", `${bar.getBoundingClientRect().bottom}px`);
-      if (dock) root.setProperty("--dock-height", `${window.innerHeight - dock.getBoundingClientRect().top}px`);
+      root.setProperty("--dock-height", "0px"); // no dock: the text runs to the bottom
     };
     measure();
     const ro = new ResizeObserver(measure);
     if (barRef.current) ro.observe(barRef.current);
     if (refsRef.current) ro.observe(refsRef.current);
-    if (dockRef.current) ro.observe(dockRef.current);
     window.addEventListener("resize", measure);
     return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
   }, [refsOpen, props.refs.length]);
@@ -191,12 +189,13 @@ export default function FullReader(props: Props) {
       if (e.key !== "Escape") return;
       if (menu || cardMenu) { setMenu(null); setCardMenu(null); return; }
       if (confirmDelete) { setConfirmDelete(null); return; }
+      if (editing) { if (sameDraft(editing.draft, editing.baseline)) setEditing(null); return; }
       if (sidebarOpen && window.innerWidth < WIDE) setSidebarOpen(false);
     };
     document.addEventListener("click", onClick);
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("click", onClick); document.removeEventListener("keydown", onKey); };
-  }, [menu, cardMenu, confirmDelete, sidebarOpen]);
+  }, [menu, cardMenu, confirmDelete, sidebarOpen, editing]);
 
   // ---- actions -------------------------------------------------------------
   const targetN = () => currentN ?? viewN ?? paragraphs[0]?.number ?? 1;
@@ -205,11 +204,6 @@ export default function FullReader(props: Props) {
     const id = idOf(n);
     if (id) props.onJump(id);
     if (window.innerWidth < WIDE) setSidebarOpen(false);
-  }
-
-  function openProtocol() {
-    setSidebarOpen(true);
-    setTab("protocol");
   }
 
   async function renameDone(c: Comment, value: string | null, viaBlur = false) {
@@ -225,6 +219,80 @@ export default function FullReader(props: Props) {
       onNotice(e instanceof ToolError && e.code === "conflict" ? "Inzwischen geändert. Bitte neu versuchen." : message(e));
     }
     await reloadComments().catch(() => undefined);
+  }
+
+  function startEdit(c: Comment) {
+    setCardMenu(null);
+    setSidebarOpen(true);
+    setEditError(null);
+    const d = draftOf(c);
+    setEditing({ draft: d, baseline: d });
+  }
+
+  function newComment(n: number) {
+    setCardMenu(null);
+    setSidebarOpen(true);
+    setEditError(null);
+    const d: Draft = { id: null, version: 0, title: `Kommentar zu ${rangeLabel(n, n)}`, content: "", from: n, to: n, anchorStatus: "ok" };
+    setEditing({ draft: d, baseline: { ...d, title: "", content: "" } });
+    setTimeout(() => {
+      const t = document.getElementById("edText") as HTMLTextAreaElement | null;
+      if (t) t.focus();
+    }, 50);
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    const { draft, baseline } = editing;
+    if (!draft.id) {
+      if (!draft.content.trim()) { setEditError("Bitte einen Text eingeben."); return; }
+      setSaving(true); setEditError(null);
+      try {
+        const saved = await notes.save(draft.from == null
+          ? { title: draft.title.trim() || null, content: draft.content, source_id: chapter?.source_id, segment_index: chapter?.segment_index }
+          : { title: draft.title.trim() || null, content: draft.content, from_paragraph_id: idOf(draft.from), to_paragraph_id: idOf(draft.to ?? draft.from) });
+        setEditing(null);
+        setExpandedId(saved.id);
+        await reloadComments().catch(() => undefined);
+      } catch (e) {
+        setEditError(message(e));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+    if (sameDraft(draft, baseline)) { setEditing(null); return; }
+    const fields: string[] = [];
+    const args: Record<string, unknown> = { comment_id: draft.id, expected_version: draft.version };
+    if (draft.title.trim() !== baseline.title.trim()) { fields.push("title"); args.title = draft.title.trim() || null; }
+    if (draft.content !== baseline.content) { fields.push("content"); args.content = draft.content; }
+    if (draft.from !== baseline.from || draft.to !== baseline.to) {
+      fields.push("paragraphs");
+      if (draft.from == null) args.remove_paragraphs = true;
+      else { args.from_paragraph_id = idOf(draft.from); args.to_paragraph_id = idOf(draft.to ?? draft.from); }
+    }
+    setSaving(true); setEditError(null);
+    try {
+      await notes.save({ ...args, fields });
+      setEditing(null);
+      setExpandedId(draft.id); // the result, as Markdown
+      await reloadComments().catch(() => undefined);
+    } catch (e) {
+      setEditError(e instanceof ToolError && e.code === "conflict"
+        ? "Der Kommentar wurde inzwischen geändert, etwa von Philo."
+        : message(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function reloadEditing() {
+    if (!editing?.draft.id) return;
+    const { comments: fresh } = chapter ? await notes.comments(chapter.source_id, chapter.segment_index) : { comments: [] };
+    setComments(fresh);
+    const c = fresh.find((x) => x.id === editing.draft.id);
+    setEditError(null);
+    if (c) startEdit(c); else setEditing(null);
   }
 
   async function deleteDone(c: Comment, yes: boolean) {
@@ -330,34 +398,32 @@ export default function FullReader(props: Props) {
         </nav>
       )}
 
-      <aside className="sidebar" aria-label="Kommentare und Protokoll" onClickCapture={openMarkdownLink}>
+      <aside className="sidebar" aria-label="Kommentare" onClickCapture={openMarkdownLink}>
         <div className="tabs" role="tablist">
-          <button className="tab" role="tab" aria-selected={tab === "list"} onClick={() => setTab("list")}>
+          <button className="tab" role="tab" aria-selected>
             <Bubble /><span>Kommentare</span>
           </button>
-          <button className="tab" role="tab" aria-selected={tab === "protocol"} onClick={() => setTab("protocol")}>
-            <span>Protokoll</span>
-          </button>
         </div>
-        {tab === "list" && (
-          <CommentList paragraphs={paragraphs} comments={comments} currentN={currentN} viewN={viewN}
-                       openId={expandedId} expandedId={expandedId}
-                       emptyText="Noch keine Kommentare. Absatz antippen und Philo im Chat sagen, was du notieren willst."
-                       renaming={renaming} confirmDelete={confirmDelete} signedIn loginReturn=""
-                       wholeLabel={wholeLabel} onJump={jumpTo}
-                       onOpen={(c) => setExpandedId((id) => (id === c.id ? null : c.id))}
-                       onCardMenu={(e, c, key) => {
-                         setMenu(null);
-                         const r = e.currentTarget.getBoundingClientRect();
-                         setCardMenu({ x: r.left, y: r.bottom + 4, comment: c, key });
-                       }}
-                       onRenameDone={renameDone} onDelete={deleteDone} />
-        )}
-        {tab === "protocol" && (
-          <div className="panel" id="panel-protocol">
-            <ProtocolPanel entries={protocol} citation={props.citation} paragraphs={paragraphs}
-                           onClose={() => setTab("list")} onJump={jumpTo} />
-          </div>
+        {editing ? (
+          <CommentEditor paragraphs={paragraphs} draft={editing.draft} saving={saving} wholeLabel={wholeLabel}
+                         dirty={!editing.draft.id || !sameDraft(editing.draft, editing.baseline)} toolbar={false}
+                         error={editError} onReload={editError ? reloadEditing : null}
+                         targetN={targetN()}
+                         onChange={(d) => setEditing({ ...editing, draft: d })}
+                         onSave={() => void saveEdit()} onClose={() => { setEditing(null); setEditError(null); }} />
+        ) : (
+        <CommentList paragraphs={paragraphs} comments={comments} currentN={currentN} viewN={viewN}
+                     openId={expandedId} expandedId={expandedId}
+                     emptyText="Noch keine Kommentare. Absatz antippen und Philo im Chat sagen, was du notieren willst."
+                     renaming={renaming} confirmDelete={confirmDelete} signedIn loginReturn=""
+                     wholeLabel={wholeLabel} onJump={jumpTo}
+                     onOpen={(c) => setExpandedId((id) => (id === c.id ? null : c.id))}
+                     onCardMenu={(e, c, key) => {
+                       setMenu(null);
+                       const r = e.currentTarget.getBoundingClientRect();
+                       setCardMenu({ x: r.left, y: r.bottom + 4, comment: c, key });
+                     }}
+                     onRenameDone={renameDone} onDelete={deleteDone} />
         )}
       </aside>
       <div className="backdrop" onClick={() => setSidebarOpen(false)} />
@@ -396,14 +462,19 @@ export default function FullReader(props: Props) {
                 <p key={p.id} id={p.id} data-n={p.number}
                    className={"book-paragraph" + (p.id === currentId ? " is-current" : "")}>
                   <span className="p-num">{p.number}|</span> <span dangerouslySetInnerHTML={{ __html: p.html }} />
-                  {cs.length > 0 && (
+                  {cs.length > 0 ? (
                     <button type="button" className="c-mark" title={`${cs.length} ${cs.length === 1 ? "Kommentar" : "Kommentare"}`}
                             onClick={(e: RMouseEvent) => {
                               e.stopPropagation();
-                              setSidebarOpen(true); setTab("list"); props.onSelect(p.id);
+                              setSidebarOpen(true); props.onSelect(p.id);
                               if (cs.length === 1) setExpandedId(cs[0].id);
                             }}>
                       <Bubble w={2} />{cs.length}
+                    </button>
+                  ) : (
+                    <button type="button" className="c-mark c-add" title="Kommentar anlegen" aria-label="Kommentar anlegen"
+                            onClick={(e: RMouseEvent) => { e.stopPropagation(); newComment(p.number); }}>
+                      <Plus />
                     </button>
                   )}
                 </p>
@@ -413,19 +484,14 @@ export default function FullReader(props: Props) {
         )}
       </div>
 
-      <footer className="mr-actions mr-dock" ref={dockRef}>
-        <button type="button" className="mr-btn" disabled={props.busy === "browser"} onClick={props.onBrowser}>
-          Im Browser öffnen
-        </button>
-      </footer>
       {props.notice && <p className="mr-notice mr-toast" role="status">{props.notice}</p>}
 
       {menu && (
-        <ContextMenu pos={menu} head={menuHead()} selection={false} settings="app"
-                     onProtocol={() => { setMenu(null); openProtocol(); }} />
+        <ContextMenu pos={menu} head={menuHead()} selection={false} settings="app" />
       )}
       {cardMenu && (
         <CardMenu pos={cardMenu} title={cardMenu.comment.title ?? "Ohne Titel"}
+                  onEdit={() => startEdit(cardMenu.comment)}
                   onRename={() => { renameStarted.current = Date.now(); setRenaming(cardMenu.key); setCardMenu(null); }}
                   onDelete={() => { setConfirmDelete(cardMenu.key); setCardMenu(null); }} />
       )}

@@ -99,11 +99,7 @@ html[data-theme="dark"] .mr-error { color: #f2b8b5; }
   .mr-full .mr-icon:first-child .badge { font-size: 0.62rem; height: 0.95rem; min-width: 0.95rem; padding: 0 0.2rem; margin: 0; }
 }
 
-/* ---- sources (show_sources): card in the conversation, bar in the reader ---- */
-.mr-sources { padding-top: calc(0.75rem + var(--safe-top, 0px)); }
-.mr-refs-list { list-style: none; margin: 0; padding: 0; font: 0.88rem/1.4 var(--ui-font); color: var(--muted, inherit); }
-.mr-refs-list li { padding: 0.15rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mr-ref-n { color: var(--accent); font-weight: 600; }
+/* ---- sources (open_reader with refs): bar in the reader ---- */
 .mr-refs {
   flex: none; display: flex; align-items: center; gap: 0.4rem; overflow-x: auto;
   padding: 0.35rem calc(0.75rem + var(--safe-right, 0px)) 0.35rem calc(0.75rem + var(--safe-left, 0px));
@@ -116,11 +112,6 @@ html[data-theme="dark"] .mr-error { color: #f2b8b5; }
 }
 .mr-ref[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 html[data-theme="dark"] .mr-ref[aria-current="true"] { color: #1a1208; }
-/* one line in the conversation: count and a button */
-.mr-sources-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.mr-sources-count { font: 600 0.95rem var(--ui-font); color: var(--accent); }
-.mr-sources-open { flex: none; min-height: 44px; }
-.mr-refs-list { display: none; }
 .mr-ref-close {
   flex: none; margin-left: auto; min-width: 44px; min-height: 36px; border: 0; border-radius: 999px;
   background: transparent; color: var(--p-num-color); font: 1.3rem/1 var(--ui-font); cursor: pointer;
@@ -131,3 +122,7 @@ html[data-theme="dark"] .mr-ref[aria-current="true"] { color: #1a1208; }
 .mr-link { border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
 .mr-link:hover { text-decoration: underline; text-underline-offset: 0.12em; }
 .mr-catalog .catalog-header { position: sticky; top: 0; z-index: 5; }
+
+/* the web reader's comment editor, without format buttons: Markdown typed by hand */
+.sidebar .editor textarea { font: 0.92rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.sidebar .editor .btn { min-height: 44px; }

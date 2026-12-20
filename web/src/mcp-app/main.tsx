@@ -93,9 +93,7 @@ function Reader() {
         return;
       }
       setOpen(sc);
-      // A sources card stays small: the chapter loads when the reader opens.
-      if (sc.refs?.length) setTargetId(sc.paragraph_id);
-      else void goTo(sc.paragraph_id);
+      void goTo(sc.paragraph_id);
     };
     app.onhostcontextchanged = (ctx) => setHost((h) => ({ ...h, ...ctx }));
     app.onlisttools = async () => ({
@@ -149,11 +147,6 @@ function Reader() {
     root.setProperty("--safe-bottom", `${s?.bottom ?? 0}px`);
     root.setProperty("--safe-left", `${s?.left ?? 0}px`);
   }, [host, mode]);
-
-  // Fullscreen without text yet (a sources card was tapped): load the target's chapter.
-  useEffect(() => {
-    if (mode === "fullscreen" && open && !chapter && !error) void goTo(state.current.targetId ?? open.paragraph_id);
-  }, [mode, open, chapter, error, goTo]);
 
   // ---- derived ----------------------------------------------------------
   const paragraphs: Paragraph[] = useMemo(() => chapter?.paragraphs ?? [], [chapter]);
@@ -250,22 +243,6 @@ function Reader() {
     return () => clearTimeout(t);
   }, [chapter, target, open]);
 
-  if (mode === "inline" && refs.length > 0) {
-    return (
-      <div className="mr mr-inline mr-sources">
-        <div className="mr-sources-row">
-          <span className="mr-sources-count" title={refs.map((r) => `[${r.n}] ${r.zitierform}`).join("\n")}>
-            {refs.length === 1 ? "1 Beleg" : `${refs.length} Belege`}
-          </span>
-          <button type="button" className="mr-btn mr-sources-open" disabled={busy === "browser"} onClick={readWhole}>
-            Im Leser öffnen ›
-          </button>
-        </div>
-        {notice && <p className="mr-notice" role="status">{notice}</p>}
-      </div>
-    );
-  }
-
   if (mode === "inline") {
     const idx = target ? paragraphs.indexOf(target) : -1;
     const shown: Paragraph[] = idx >= 0
@@ -317,7 +294,7 @@ function Reader() {
                 height={fixedH} citation={zitierformOf(chapter, open, null)}
                 onSelect={setTargetId} onJump={(id) => void goTo(id)} onGoTo={(id) => void goTo(id)}
                 onTurn={(nav) => void turn(nav)}
-                onBrowser={() => void openInBrowser()} onNotice={setNotice} />
+                onNotice={setNotice} />
   );
 }
 

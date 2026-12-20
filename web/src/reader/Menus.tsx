@@ -64,7 +64,7 @@ function Seg<T extends string>({ label, value, options, onChange }: {
  *  and there is no Philo client to choose. */
 export function ContextMenu({ pos, head, selection, onAsk, onComment, onProtocol, settings = "web" }: {
   pos: Pos; head: ReactNode; selection: boolean;
-  onAsk?: () => void; onComment?: () => void; onProtocol: () => void;
+  onAsk?: () => void; onComment?: () => void; onProtocol?: () => void;
   settings?: "web" | "app";
 }) {
   const web = settings === "web";
@@ -76,8 +76,8 @@ export function ContextMenu({ pos, head, selection, onAsk, onComment, onProtocol
       <div className="menu-head">{head}</div>
       {onAsk && <Item icon="✦" label="Philo fragen" onClick={onAsk} />}
       {onComment && <Item icon="✎" label={selection ? "Kommentar zur Auswahl" : "Kommentar anlegen"} onClick={onComment} />}
-      <Item icon="☰" label="Protokoll" onClick={onProtocol} />
-      <div className="menu-sep" />
+      {onProtocol && <Item icon="☰" label="Protokoll" onClick={onProtocol} />}
+      {(onAsk || onComment || onProtocol) && <div className="menu-sep" />}
       <div className="menu-label">Einstellungen</div>
       {web && (
         <Seg label="Darstellung" value={theme} options={[["default", "Hell"], ["dark", "Dunkel"]]}
@@ -94,12 +94,13 @@ export function ContextMenu({ pos, head, selection, onAsk, onComment, onProtocol
 }
 
 /** K6 card menu (hamburger). */
-export function CardMenu({ pos, title, onRename, onPhilo, onDelete }: {
-  pos: Pos; title: string; onRename: () => void; onPhilo?: () => void; onDelete: () => void;
+export function CardMenu({ pos, title, onEdit, onRename, onPhilo, onDelete }: {
+  pos: Pos; title: string; onEdit?: () => void; onRename: () => void; onPhilo?: () => void; onDelete: () => void;
 }) {
   return (
     <Popup pos={pos} label="Kommentar-Menü">
       <div className="menu-head">{title}</div>
+      {onEdit && <Item icon="¶" label="Text bearbeiten" onClick={onEdit} />}
       <Item icon="✎" label="Kommentar umbenennen" onClick={onRename} />
       {onPhilo && <Item icon="✦" label="Mit Philo bearbeiten" onClick={onPhilo} />}
       <div className="menu-sep" />

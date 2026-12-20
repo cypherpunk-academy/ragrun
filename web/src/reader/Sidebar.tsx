@@ -154,10 +154,12 @@ function ParaSelect({ id, label, paragraphs, min, value, onChange }: {
   );
 }
 
-export function CommentEditor({ paragraphs, draft, dirty, saving, error, wholeLabel, targetN, onChange, onSave, onClose, onPhilo, onReload }: {
+export function CommentEditor({ paragraphs, draft, dirty, saving, error, wholeLabel, targetN, onChange, onSave, onClose, onPhilo, onReload, toolbar = true }: {
   paragraphs: Paragraph[]; draft: Draft; dirty: boolean; saving: boolean; error: string | null; wholeLabel: string;
-  targetN: number; onChange: (d: Draft) => void; onSave: () => void; onClose: () => void; onPhilo: () => void;
+  targetN: number; onChange: (d: Draft) => void; onSave: () => void; onClose: () => void; onPhilo?: () => void;
   onReload: (() => void) | null;
+  /** false: plain Markdown in the text field, no format buttons (reader inside Claude). */
+  toolbar?: boolean;
 }) {
   const last = paragraphs[paragraphs.length - 1]?.number ?? 0;
   const nextAfter = (n: number) => paragraphs.find((p) => p.number > n)?.number ?? n;
@@ -204,13 +206,13 @@ export function CommentEditor({ paragraphs, draft, dirty, saving, error, wholeLa
       <input type="text" aria-label="Titel" placeholder="Titel" value={draft.title}
              onChange={(e) => set({ title: e.target.value })} />
       {range}
-      <markdown-toolbar for="edText" aria-label="Markdown">
+      {toolbar && <markdown-toolbar for="edText" aria-label="Markdown">
         <md-bold><button type="button" aria-label="Fett"><strong>B</strong></button></md-bold>
         <md-italic><button type="button" aria-label="Kursiv"><em>I</em></button></md-italic>
         <md-quote><button type="button" aria-label="Zitat">„</button></md-quote>
         <md-unordered-list><button type="button" aria-label="Liste">•</button></md-unordered-list>
         <md-link><button type="button" aria-label="Link">↗</button></md-link>
-      </markdown-toolbar>
+      </markdown-toolbar>}
       <textarea id="edText" aria-label="Text" value={draft.content}
                 onChange={(e) => set({ content: e.target.value })}
                 onInput={(e) => set({ content: (e.target as HTMLTextAreaElement).value })} />
@@ -220,7 +222,7 @@ export function CommentEditor({ paragraphs, draft, dirty, saving, error, wholeLa
         </p>
       )}
       <div className="actions">
-        <button className="btn" disabled={dirty || !draft.id} title={dirty ? "Erst speichern" : undefined} onClick={onPhilo}>✦ Mit Philo</button>
+        {onPhilo && <button className="btn" disabled={dirty || !draft.id} title={dirty ? "Erst speichern" : undefined} onClick={onPhilo}>✦ Mit Philo</button>}
         <span style={{ flex: 1 }} />
         <button className="btn" onClick={onClose}>Schließen</button>
         <button className="btn primary" disabled={!dirty || saving} onClick={onSave}>{saving ? "Speichere …" : "Speichern"}</button>

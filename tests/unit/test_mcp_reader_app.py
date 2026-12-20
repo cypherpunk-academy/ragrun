@@ -34,7 +34,7 @@ def test_claude_domain_matches_docs_example() -> None:
 def test_tool_meta(hosts) -> None:
     tools = {t.name: t.model_dump(by_alias=True, exclude_none=True) for t in asyncio.run(_server().list_tools())}
     assert tools["open_reader"]["_meta"]["ui"]["resourceUri"] == READER_URI
-    assert set(tools["open_reader"]["inputSchema"]["properties"]) == {"paragraph_id", "source_id"}
+    assert set(tools["open_reader"]["inputSchema"]["properties"]) == {"paragraph_id", "source_id", "refs"}
     # Whole chapters stay out of the model's tool list.
     assert tools["get_chapter"]["_meta"]["ui"]["visibility"] == ["app"]
     assert "visibility" not in tools["web_login"].get("_meta", {}).get("ui", {})
@@ -172,9 +172,10 @@ def test_reader_note_tools_are_app_only():
     from app.mcp_server.server import _build_mcp_server
 
     tools = {t.name: t for t in asyncio.run(_build_mcp_server().list_tools())}
-    for name in ("reader_comments", "reader_save_comment", "reader_delete_comment", "reader_protocol",
+    for name in ("reader_comments", "reader_save_comment", "reader_delete_comment",
                  "reader_author", "reader_series"):
         assert tools[name].meta["ui"]["visibility"] == ["app"], name
+    assert "reader_protocol" not in tools  # the protocol runs in the background, the reader does not show it
 
 
 def test_reader_notes_need_the_connector_user(monkeypatch):
@@ -185,7 +186,6 @@ def test_reader_notes_need_the_connector_user(monkeypatch):
     assert asyncio.run(reader_app.list_comments("s", "1"))["code"] == "not_authenticated"
     assert asyncio.run(reader_app.save_comment(content="x"))["code"] == "not_authenticated"
     assert asyncio.run(reader_app.delete_comment("c"))["code"] == "not_authenticated"
-    assert asyncio.run(reader_app.protocol("s", "1"))["code"] == "not_authenticated"
 
 
 def test_reader_save_comment_sends_only_changed_fields(monkeypatch):
@@ -229,15 +229,16 @@ def test_instructions_ask_back_on_a_bare_handoff():
     assert "Ohne eigene Frage" in text and "hoechstens ein Satz" in text
 
 
-def test_show_sources_opens_a_card_with_the_sources(monkeypatch):
+def test_open_reader_with_refs_opens_all_sources(monkeypatch):
     import asyncio
     from app.mcp_server import reader_app
     from app.mcp_server.server import _build_mcp_server
 
     m = _build_mcp_server()
     tools = {t.name: t for t in asyncio.run(m.list_tools())}
-    assert tools["show_sources"].meta["ui"]["resourceUri"] == reader_app.SOURCES_URI
-    assert asyncio.run(m.read_resource(reader_app.SOURCES_URI))[0].meta["ui"]["preferredDisplayMode"] == "inline"
+    assert "show_sources" not in tools
+    assert "refs" in tools["open_reader"].input_schema["properties"]
+    assert not [r for r in asyncio.run(m.list_resources()) if "sources" in str(r.uri)]
     assert asyncio.run(m.read_resource(reader_app.READER_URI))[0].meta["ui"]["preferredDisplayMode"] == "fullscreen"
 
     async def fake_passage(paragraph_id=None, **_):
@@ -245,22 +246,56 @@ def test_show_sources_opens_a_card_with_the_sources(monkeypatch):
             return {"error": "not found"}
         n = int(paragraph_id[1:])
         return {"paragraph_id": paragraph_id, "source_id": "s1", "segment_index": 3, "paragraph_number": n,
+                "text": f"Text {n}",
                 "citation": {"zitierform": f"Vortrag 4, Abs. {n}", "return_url": f"https://x/passage/{paragraph_id}"}}
 
     monkeypatch.setattr("app.mcp_server.tools.get_passage", fake_passage)
-    res = asyncio.run(reader_app.show_sources(["p5", "bad", "p9"]))
+    res = asyncio.run(reader_app.open_reader(refs=["p5", "bad", "p9"]))
     refs = res.structured_content["refs"]
     assert [(r["n"], r["paragraph_number"]) for r in refs] == [(1, 5), (3, 9)]  # numbering kept
     assert res.structured_content["paragraph_id"] == "p5"
-    assert "Vortrag 4, Abs. 9" in res.content[0].text and "passage/" not in res.content[0].text
-    assert asyncio.run(reader_app.show_sources([])).is_error
+    text = res.content[0].text
+    assert "Vortrag 4, Abs. 9" in text and "passage/" not in text and "Nichts weiter" not in text
+    assert "refs" not in asyncio.run(reader_app.open_reader(paragraph_id="p7")).structured_content
+    assert asyncio.run(reader_app.open_reader(refs=["bad"])).is_error
+
+
+def test_reader_clients_get_no_links_and_the_question():
+    from app.mcp_server.reader_app import READER_QUESTION_MANY, READER_QUESTION_ONE, reader_citations
+
+    result = {"hits": [
+        {"paragraph_id": "p1", "chunk_type": "book", "citation": {"zitierform": "A", "return_url": "https://x/1"}},
+        {"paragraph_id": "p2", "chunk_type": "secondary_book", "citation": {"zitierform": "B", "return_url": "https://x/2"}},
+        {"chunk_type": "curated_text", "citation": {"zitierform": "C", "return_url": ""}},
+    ], "wegweiser": []}
+    assert reader_citations(result, reader=False) is result
+    out = reader_citations(result, reader=True)
+    assert "return_url" not in str(out)
+    assert READER_QUESTION_MANY in out["leser"] and READER_QUESTION_MANY.startswith("🧐 ")
+    assert "open_reader(refs=" in out["leser"]
+    assert result["hits"][0]["citation"]["return_url"] == "https://x/1"  # input untouched
+    one = reader_citations({"paragraph_id": "p1", "citation": {"return_url": "https://x/1"}}, reader=True)
+    assert READER_QUESTION_ONE in one["leser"]
+    ga_only = reader_citations({"hits": [{"chunk_id": "g", "zitierform": "GA 1, S. 2"}]}, reader=True)
+    assert "leser" not in ga_only
+    assert reader_citations({"error": "x"}, reader=True) == {"error": "x"}
+
+
+def test_corpus_tools_detect_the_reader_per_client(monkeypatch):
+    from app.mcp_server import server
+
+    monkeypatch.setattr("mcp.server.apps.client_supports_apps", lambda ctx: ctx == "apps")
+    hit = {"hits": [{"paragraph_id": "p1", "citation": {"return_url": "https://x/1"}}]}
+    assert "leser" in server._for_reader(hit, "apps")
+    assert server._for_reader(hit, "plain") == hit
+    assert server._for_reader(hit, None) == hit
 
 
 def test_instructions_route_sources_and_handoffs_to_the_reader():
     from app.mcp_server.server import _build_mcp_server
 
     text = _build_mcp_server().instructions
-    assert "show_sources(refs=" in text
+    assert "show_sources" not in text and "open_reader(refs=" in text and "🧐" in text
     assert "sofort `open_reader(paragraph_id=<from_paragraph_id der Uebergabe>)`" in text
 
 
@@ -301,3 +336,11 @@ def test_reader_author_and_series_use_the_web_loaders(monkeypatch):
     assert asyncio.run(reader_app.get_author("nobody"))["code"] == "not_found"
     assert asyncio.run(reader_app.get_series("r-1"))["title"] == "Reihe"
     assert asyncio.run(reader_app.get_series("nope"))["code"] == "not_found"
+
+
+def test_instructions_keep_corpus_and_ga_apart():
+    from app.mcp_server.server import _build_mcp_server
+
+    text = _build_mcp_server().instructions
+    assert "nie gemischt" in text and "In der GA steht vermutlich mehr dazu" in text
+    assert "Fehlende Links nicht erwaehnen" in text
