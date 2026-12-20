@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.context import Context
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, TextContent
 from starlette.applications import Starlette
@@ -133,12 +134,15 @@ Kommentare und Protokoll schreibt der Nutzer ueber dich, der Leser zeigt sie nur
 `create_comment(from_paragraph_id=<markierter Absatz>, title=…, content=…)`, Titel kurz \
 aus dem Inhalt; ohne Markierung fragen, zu welchem Absatz. \
 Aendern mit `update_comment` (vorher lesen). Danach ein Satz, was gespeichert ist.
-Antwort mit Belegen aus `search_corpus` oder `get_passage` (mit `paragraph_id` und \
-`return_url`): ganz am Ende, nach der Quellenliste, einmal \
-`show_sources(refs=[paragraph_id von [1], [2], …])` in der Reihenfolge der Liste. \
-Nur Korpus-Belege, nicht GA, `curated_text` oder `harvest`. Danach nichts mehr \
-schreiben und die Karte nicht erwaehnen. Nicht, wenn die Antwort `open_reader` \
-aufgerufen hat.
+Hat ein Ergebnis von `search_corpus` oder `get_passage` das Feld `leser`, zeigt \
+dieser Client den Leser: Quellenliste ohne Links, jeder Eintrag genau `zitierform`, \
+alle Nummern vollstaendig. Ganz am Ende, nach der Liste, als eigene Zeile genau die \
+Frage aus `leser` (mit 🧐). Nur wenn Korpus-Belege mit `paragraph_id` in der Liste \
+stehen (nicht GA, `curated_text`, `harvest`); nicht, wenn die Antwort schon \
+`open_reader` aufgerufen hat. Antwort "alle" -> \
+`open_reader(refs=[paragraph_id von [1], [2], …])` in der Reihenfolge der Liste. \
+Eine Nummer ("3", "die zweite") -> `open_reader(paragraph_id=…)`; ist der Leser \
+schon offen, `go_to_paragraph`. Danach hoechstens ein Satz.
 
 ## Umfang und Schreiben
 Fragt der Nutzer nach einer Seite, einem Absatz, einem Vortrag oder dem Wortlaut, \
@@ -317,6 +321,27 @@ class PhiloMCPServer(MCPServer):
         return [ReadResourceContents(content=r.content, mime_type=r.mime_type, meta=meta) for r in results]
 
 
+def _client_shows_reader(ctx: Context | None) -> bool:
+    """Whether the calling client negotiated MCP Apps (it can show the reader)."""
+    if ctx is None:
+        return False
+    try:
+        from mcp.server.apps import client_supports_apps
+
+        return client_supports_apps(ctx)
+    except Exception:
+        return False
+
+
+def _for_reader(result: Any, ctx: Context | None) -> Any:
+    from .reader_app import reader_citations
+
+    reader = _client_shows_reader(ctx)
+    # Whether the client can show the reader; no query or content.
+    logger.info("MCP corpus result reader=%s", "yes" if reader else "no")
+    return reader_citations(result, reader=reader)
+
+
 def _build_mcp_server() -> MCPServer:
     base = (settings.supabase_url or "").strip().rstrip("/")
     mcp_url = (settings.mcp_base_url or "").strip().rstrip("/")
@@ -468,6 +493,7 @@ def _register_tools(mcp: MCPServer) -> None:
         author: str | None = None,
         book: str | None = None,
         source_id: str | None = None,
+        ctx: Context | None = None,
     ) -> dict:
         """Search the corpus: originals in hits, augment in wegweiser.
 
@@ -539,7 +565,7 @@ def _register_tools(mcp: MCPServer) -> None:
         except Exception as exc:
             return _tool_infra_error(exc)
         _log_corpus_query(args, result, started)
-        return result
+        return _for_reader(result, ctx)
 
     @mcp.tool(name="get_ga_chunk")
     async def tool_get_ga_chunk(chunk_id: str) -> dict:
@@ -651,6 +677,7 @@ def _register_tools(mcp: MCPServer) -> None:
         to_paragraph: int | None = None,
         before: int = 0,
         after: int = 0,
+        ctx: Context | None = None,
     ) -> dict:
         """Read paragraph(s) by UUID or by source segment and paragraph numbers.
 
@@ -659,7 +686,7 @@ def _register_tools(mcp: MCPServer) -> None:
         optional to_paragraph, max 12 paragraphs). Response includes nav.prev/next.
         """
         try:
-            return await get_passage(
+            result = await get_passage(
                 paragraph_id=paragraph_id,
                 source_id=source_id,
                 segment_index=segment_index,
@@ -668,6 +695,7 @@ def _register_tools(mcp: MCPServer) -> None:
                 before=before,
                 after=after,
             )
+            return _for_reader(result, ctx)
         except Exception as exc:
             return _tool_infra_error(exc)
 
@@ -958,15 +986,15 @@ def _register_tools(mcp: MCPServer) -> None:
         except Exception as exc:
             return _tool_infra_error(exc)
 
-    from .reader_app import APP_ONLY_META, OPEN_READER_META, SHOW_SOURCES_META
+    from .reader_app import APP_ONLY_META, OPEN_READER_META
     from .reader_app import get_chapter as reader_get_chapter
     from .reader_app import open_reader as reader_open_reader
-    from .reader_app import show_sources as reader_show_sources
 
     @mcp.tool(name="open_reader", meta=OPEN_READER_META)
     async def tool_open_reader(
         paragraph_id: str | None = None,
         source_id: str | None = None,
+        refs: list[str] | None = None,
     ) -> CallToolResult:
         """Open the Philo reader at a paragraph or a lecture, beside the conversation.
 
@@ -976,35 +1004,17 @@ def _register_tools(mcp: MCPServer) -> None:
         true) or search_corpus to open at the first paragraph. Returns the
         paragraph text, zitierform and return_url; clients with MCP Apps also
         show the whole text. To move an open reader, use its go_to_paragraph
-        tool instead of reopening.
+        tool instead of reopening. With refs (the user wants all sources of an
+        answer in the reader): the reader opens at [1] with a bar to jump
+        between them.
 
         Args:
             paragraph_id: Paragraph UUID to open at and highlight.
             source_id: Lecture or book UUID; used when paragraph_id is empty.
+            refs: Paragraph UUIDs of an answer's corpus sources in the order [1], [2], … (max 12).
         """
         try:
-            return await reader_open_reader(paragraph_id=paragraph_id, source_id=source_id)
-        except Exception as exc:
-            err = _tool_infra_error(exc)
-            return CallToolResult(
-                content=[TextContent(type="text", text=f"{err['code']}: {err['error']}")],
-                is_error=True,
-            )
-
-    @mcp.tool(name="show_sources", meta=SHOW_SOURCES_META)
-    async def tool_show_sources(refs: list[str]) -> CallToolResult:
-        """Show an answer's corpus sources as a small card: a tap opens them in the reader.
-
-        Call once at the end of an answer whose sources come from search_corpus
-        or get_passage (they have a paragraph_id and a return_url). refs are those
-        paragraph_ids in the order [1], [2], … of the answer's source list. Not
-        for GA hits, curated_text or harvest. Write nothing about the card.
-
-        Args:
-            refs: Paragraph UUIDs of the answer's sources, in citation order (max 12).
-        """
-        try:
-            return await reader_show_sources(refs=refs)
+            return await reader_open_reader(paragraph_id=paragraph_id, source_id=source_id, refs=refs)
         except Exception as exc:
             err = _tool_infra_error(exc)
             return CallToolResult(
@@ -1152,7 +1162,7 @@ def _register_resources(mcp: MCPServer) -> None:
         lines = [f"- {v['display_name']} (source_id: {v['source_id']})" for v in volumes]
         return "# Korpus-Baende\n\n" + "\n".join(lines)
 
-    from .reader_app import MIME_TYPE, READER_URI, SOURCES_URI, reader_html, resource_ui_meta
+    from .reader_app import MIME_TYPE, READER_URI, reader_html, resource_ui_meta
 
     @mcp.resource(
         READER_URI,
@@ -1163,17 +1173,6 @@ def _register_resources(mcp: MCPServer) -> None:
         meta=resource_ui_meta(base=""),
     )
     async def reader_view() -> str:
-        return reader_html()
-
-    @mcp.resource(
-        SOURCES_URI,
-        name="philo_sources",
-        title="Belege im Philo-Leser",
-        description="Card with an answer's sources for show_sources (MCP App); opens the reader.",
-        mime_type=MIME_TYPE,
-        meta=resource_ui_meta(base="", preferred="inline"),
-    )
-    async def sources_view() -> str:
         return reader_html()
 
     @mcp.resource("philo://typologien")

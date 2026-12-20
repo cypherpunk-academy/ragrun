@@ -18,7 +18,7 @@ const WIDE = 1100;
 const REFRESH_MS = 15000;
 
 type Props = {
-  /** Sources of an answer (show_sources): a bar to jump between them. */
+  /** Sources of an answer (open_reader with refs): a bar to jump between them. */
   refs: SourceRef[];
   chapter: ReaderChapter | null;
   error: string | null;

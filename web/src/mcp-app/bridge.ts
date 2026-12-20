@@ -16,7 +16,7 @@ export type OpenResult = {
   web_path: string;
   web_url: string;
   text: string;
-  /** show_sources: the answer's sources [1], [2], … */
+  /** open_reader(refs=…): the answer's sources [1], [2], … */
   refs?: SourceRef[];
 };
 
