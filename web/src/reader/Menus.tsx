@@ -94,12 +94,13 @@ export function ContextMenu({ pos, head, selection, onAsk, onComment, onProtocol
 }
 
 /** K6 card menu (hamburger). */
-export function CardMenu({ pos, title, onRename, onPhilo, onDelete }: {
-  pos: Pos; title: string; onRename: () => void; onPhilo?: () => void; onDelete: () => void;
+export function CardMenu({ pos, title, onEdit, onRename, onPhilo, onDelete }: {
+  pos: Pos; title: string; onEdit?: () => void; onRename: () => void; onPhilo?: () => void; onDelete: () => void;
 }) {
   return (
     <Popup pos={pos} label="Kommentar-Menü">
       <div className="menu-head">{title}</div>
+      {onEdit && <Item icon="¶" label="Text bearbeiten" onClick={onEdit} />}
       <Item icon="✎" label="Kommentar umbenennen" onClick={onRename} />
       {onPhilo && <Item icon="✦" label="Mit Philo bearbeiten" onClick={onPhilo} />}
       <div className="menu-sep" />

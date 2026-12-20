@@ -5,13 +5,22 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as R
 import { firstWords } from "../lib/format";
 import type { Comment, NavEntry } from "../lib/types";
 import { CardMenu, ContextMenu } from "../reader/Menus";
-import { CommentList, commentCovers } from "../reader/Sidebar";
+import { CommentEditor, CommentList, commentCovers, type Draft } from "../reader/Sidebar";
 import { Bubble, Dots } from "../reader/icons";
 import { app, notes, ToolError, type ReaderChapter, type SourceRef } from "./bridge";
 import type { CatalogEntry } from "./Catalog";
 
 type MenuState = { x: number; y: number } | null;
 type CardMenuState = { x: number; y: number; comment: Comment; key: string } | null;
+
+function draftOf(c: Comment): Draft {
+  return {
+    id: c.id, version: c.version, title: c.title ?? "", content: c.content ?? "",
+    from: c.from_paragraph_number, to: c.to_paragraph_number, anchorStatus: c.anchor_status,
+  };
+}
+const sameDraft = (a: Draft, b: Draft) =>
+  a.title.trim() === b.title.trim() && a.content === b.content && a.from === b.from && a.to === b.to;
 
 const WIDE = 1100;
 /** Comments change in the chat (Philo writes them): the reader asks again this often while visible. */
@@ -49,6 +58,10 @@ export default function FullReader(props: Props) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
   const [cardMenu, setCardMenu] = useState<CardMenuState>(null);
+  /** One comment in the web reader's editor (no format buttons); saving closes it and shows the card. */
+  const [editing, setEditing] = useState<{ draft: Draft; baseline: Draft } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [refsOpen, setRefsOpen] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -72,7 +85,7 @@ export default function FullReader(props: Props) {
   }, [chapter]);
 
   useEffect(() => {
-    setConfirmDelete(null); setRenaming(null); setExpandedId(null);
+    setConfirmDelete(null); setRenaming(null); setExpandedId(null); setEditing(null);
     reloadComments().catch((e) => onNotice(`Kommentare: ${message(e)}`));
   }, [reloadComments, onNotice]);
 
@@ -178,12 +191,13 @@ export default function FullReader(props: Props) {
       if (e.key !== "Escape") return;
       if (menu || cardMenu) { setMenu(null); setCardMenu(null); return; }
       if (confirmDelete) { setConfirmDelete(null); return; }
+      if (editing) { if (sameDraft(editing.draft, editing.baseline)) setEditing(null); return; }
       if (sidebarOpen && window.innerWidth < WIDE) setSidebarOpen(false);
     };
     document.addEventListener("click", onClick);
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("click", onClick); document.removeEventListener("keydown", onKey); };
-  }, [menu, cardMenu, confirmDelete, sidebarOpen]);
+  }, [menu, cardMenu, confirmDelete, sidebarOpen, editing]);
 
   // ---- actions -------------------------------------------------------------
   const targetN = () => currentN ?? viewN ?? paragraphs[0]?.number ?? 1;
@@ -207,6 +221,51 @@ export default function FullReader(props: Props) {
       onNotice(e instanceof ToolError && e.code === "conflict" ? "Inzwischen geändert. Bitte neu versuchen." : message(e));
     }
     await reloadComments().catch(() => undefined);
+  }
+
+  function startEdit(c: Comment) {
+    setCardMenu(null);
+    setSidebarOpen(true);
+    setEditError(null);
+    const d = draftOf(c);
+    setEditing({ draft: d, baseline: d });
+  }
+
+  async function saveEdit() {
+    if (!editing?.draft.id) return;
+    const { draft, baseline } = editing;
+    if (sameDraft(draft, baseline)) { setEditing(null); return; }
+    const fields: string[] = [];
+    const args: Record<string, unknown> = { comment_id: draft.id, expected_version: draft.version };
+    if (draft.title.trim() !== baseline.title.trim()) { fields.push("title"); args.title = draft.title.trim() || null; }
+    if (draft.content !== baseline.content) { fields.push("content"); args.content = draft.content; }
+    if (draft.from !== baseline.from || draft.to !== baseline.to) {
+      fields.push("paragraphs");
+      if (draft.from == null) args.remove_paragraphs = true;
+      else { args.from_paragraph_id = idOf(draft.from); args.to_paragraph_id = idOf(draft.to ?? draft.from); }
+    }
+    setSaving(true); setEditError(null);
+    try {
+      await notes.save({ ...args, fields });
+      setEditing(null);
+      setExpandedId(draft.id); // the result, as Markdown
+      await reloadComments().catch(() => undefined);
+    } catch (e) {
+      setEditError(e instanceof ToolError && e.code === "conflict"
+        ? "Der Kommentar wurde inzwischen geändert, etwa von Philo."
+        : message(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function reloadEditing() {
+    if (!editing?.draft.id) return;
+    const { comments: fresh } = chapter ? await notes.comments(chapter.source_id, chapter.segment_index) : { comments: [] };
+    setComments(fresh);
+    const c = fresh.find((x) => x.id === editing.draft.id);
+    setEditError(null);
+    if (c) startEdit(c); else setEditing(null);
   }
 
   async function deleteDone(c: Comment, yes: boolean) {
@@ -318,6 +377,14 @@ export default function FullReader(props: Props) {
             <Bubble /><span>Kommentare</span>
           </button>
         </div>
+        {editing ? (
+          <CommentEditor paragraphs={paragraphs} draft={editing.draft} saving={saving} wholeLabel={wholeLabel}
+                         dirty={!sameDraft(editing.draft, editing.baseline)} toolbar={false}
+                         error={editError} onReload={editError ? reloadEditing : null}
+                         targetN={targetN()}
+                         onChange={(d) => setEditing({ ...editing, draft: d })}
+                         onSave={() => void saveEdit()} onClose={() => { setEditing(null); setEditError(null); }} />
+        ) : (
         <CommentList paragraphs={paragraphs} comments={comments} currentN={currentN} viewN={viewN}
                      openId={expandedId} expandedId={expandedId}
                      emptyText="Noch keine Kommentare. Absatz antippen und Philo im Chat sagen, was du notieren willst."
@@ -330,6 +397,7 @@ export default function FullReader(props: Props) {
                        setCardMenu({ x: r.left, y: r.bottom + 4, comment: c, key });
                      }}
                      onRenameDone={renameDone} onDelete={deleteDone} />
+        )}
       </aside>
       <div className="backdrop" onClick={() => setSidebarOpen(false)} />
 
@@ -396,6 +464,7 @@ export default function FullReader(props: Props) {
       )}
       {cardMenu && (
         <CardMenu pos={cardMenu} title={cardMenu.comment.title ?? "Ohne Titel"}
+                  onEdit={() => startEdit(cardMenu.comment)}
                   onRename={() => { renameStarted.current = Date.now(); setRenaming(cardMenu.key); setCardMenu(null); }}
                   onDelete={() => { setConfirmDelete(cardMenu.key); setCardMenu(null); }} />
       )}
