@@ -336,3 +336,11 @@ def test_reader_author_and_series_use_the_web_loaders(monkeypatch):
     assert asyncio.run(reader_app.get_author("nobody"))["code"] == "not_found"
     assert asyncio.run(reader_app.get_series("r-1"))["title"] == "Reihe"
     assert asyncio.run(reader_app.get_series("nope"))["code"] == "not_found"
+
+
+def test_instructions_keep_corpus_and_ga_apart():
+    from app.mcp_server.server import _build_mcp_server
+
+    text = _build_mcp_server().instructions
+    assert "nie gemischt" in text and "In der GA steht vermutlich mehr dazu" in text
+    assert "Fehlende Links nicht erwaehnen" in text
