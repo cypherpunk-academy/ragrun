@@ -1,11 +1,11 @@
-// Fullscreen view of the MCP App reader: whole text, comments and protocol to read.
+// Fullscreen view of the MCP App reader: whole text and comments to read (Philo keeps the protocol).
 // Writing goes through Claude ("Neuer Kommentar …" with a marked paragraph); the reader only
 // renames and deletes. Reuses the web reader's Sidebar and Menus; data comes through the host bridge.
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { firstWords } from "../lib/format";
-import type { Comment, NavEntry, ProtocolEntry } from "../lib/types";
+import type { Comment, NavEntry } from "../lib/types";
 import { CardMenu, ContextMenu } from "../reader/Menus";
-import { CommentList, ProtocolPanel, commentCovers } from "../reader/Sidebar";
+import { CommentList, commentCovers } from "../reader/Sidebar";
 import { Bubble, Dots } from "../reader/icons";
 import { app, notes, ToolError, type ReaderChapter, type SourceRef } from "./bridge";
 import type { CatalogEntry } from "./Catalog";
@@ -42,10 +42,8 @@ type Props = {
 export default function FullReader(props: Props) {
   const { chapter, currentId, jump, onNotice } = props;
   const [comments, setComments] = useState<Comment[]>([]);
-  const [protocol, setProtocol] = useState<ProtocolEntry[] | null>(null);
   const [viewN, setViewN] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= WIDE);
-  const [tab, setTab] = useState<"list" | "protocol">("list");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -66,27 +64,17 @@ export default function FullReader(props: Props) {
   const wholeLabel = isLecture ? "Ganzer Vortrag" : "Ganzes Kapitel";
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-  // ---- comments and protocol of this chapter -------------------------------
+  // ---- comments of this chapter ---------------------------------------------
   const reloadComments = useCallback(async () => {
     if (!chapter) { setComments([]); return; }
     const { comments } = await notes.comments(chapter.source_id, chapter.segment_index);
     setComments(comments);
   }, [chapter]);
 
-  const reloadProtocol = useCallback(async () => {
-    if (!chapter) return;
-    const { entries } = await notes.protocol(chapter.source_id, chapter.segment_index);
-    setProtocol(entries);
-  }, [chapter]);
-
   useEffect(() => {
-    setProtocol(null); setConfirmDelete(null); setRenaming(null); setExpandedId(null);
+    setConfirmDelete(null); setRenaming(null); setExpandedId(null);
     reloadComments().catch((e) => onNotice(`Kommentare: ${message(e)}`));
   }, [reloadComments, onNotice]);
-
-  useEffect(() => {
-    if (tab === "protocol" && sidebarOpen) reloadProtocol().catch((e) => { setProtocol([]); onNotice(`Protokoll: ${message(e)}`); });
-  }, [tab, sidebarOpen, reloadProtocol, onNotice]);
 
   // Philo writes in the chat; the reader only learns of it by asking. Ask when the user comes
   // back to the reader (pointer, touch, focus, visible again) and every 15 s while it is visible,
@@ -98,7 +86,6 @@ export default function FullReader(props: Props) {
       if (!force && Date.now() - lastRefresh.current < 2000) return;
       lastRefresh.current = Date.now();
       reloadComments().catch(() => undefined);
-      if (sidebarOpen && tab === "protocol") reloadProtocol().catch(() => undefined);
     };
     const onEnter = () => refresh();
     const timer = setInterval(() => refresh(true), REFRESH_MS);
@@ -113,7 +100,7 @@ export default function FullReader(props: Props) {
       window.removeEventListener("focus", onEnter);
       document.removeEventListener("visibilitychange", onEnter);
     };
-  }, [sidebarOpen, tab, reloadComments, reloadProtocol]);
+  }, [reloadComments]);
 
   useEffect(() => {
     if (sidebarOpen) reloadComments().catch(() => undefined);
@@ -205,11 +192,6 @@ export default function FullReader(props: Props) {
     const id = idOf(n);
     if (id) props.onJump(id);
     if (window.innerWidth < WIDE) setSidebarOpen(false);
-  }
-
-  function openProtocol() {
-    setSidebarOpen(true);
-    setTab("protocol");
   }
 
   async function renameDone(c: Comment, value: string | null, viaBlur = false) {
@@ -330,35 +312,24 @@ export default function FullReader(props: Props) {
         </nav>
       )}
 
-      <aside className="sidebar" aria-label="Kommentare und Protokoll" onClickCapture={openMarkdownLink}>
+      <aside className="sidebar" aria-label="Kommentare" onClickCapture={openMarkdownLink}>
         <div className="tabs" role="tablist">
-          <button className="tab" role="tab" aria-selected={tab === "list"} onClick={() => setTab("list")}>
+          <button className="tab" role="tab" aria-selected>
             <Bubble /><span>Kommentare</span>
           </button>
-          <button className="tab" role="tab" aria-selected={tab === "protocol"} onClick={() => setTab("protocol")}>
-            <span>Protokoll</span>
-          </button>
         </div>
-        {tab === "list" && (
-          <CommentList paragraphs={paragraphs} comments={comments} currentN={currentN} viewN={viewN}
-                       openId={expandedId} expandedId={expandedId}
-                       emptyText="Noch keine Kommentare. Absatz antippen und Philo im Chat sagen, was du notieren willst."
-                       renaming={renaming} confirmDelete={confirmDelete} signedIn loginReturn=""
-                       wholeLabel={wholeLabel} onJump={jumpTo}
-                       onOpen={(c) => setExpandedId((id) => (id === c.id ? null : c.id))}
-                       onCardMenu={(e, c, key) => {
-                         setMenu(null);
-                         const r = e.currentTarget.getBoundingClientRect();
-                         setCardMenu({ x: r.left, y: r.bottom + 4, comment: c, key });
-                       }}
-                       onRenameDone={renameDone} onDelete={deleteDone} />
-        )}
-        {tab === "protocol" && (
-          <div className="panel" id="panel-protocol">
-            <ProtocolPanel entries={protocol} citation={props.citation} paragraphs={paragraphs}
-                           onClose={() => setTab("list")} onJump={jumpTo} />
-          </div>
-        )}
+        <CommentList paragraphs={paragraphs} comments={comments} currentN={currentN} viewN={viewN}
+                     openId={expandedId} expandedId={expandedId}
+                     emptyText="Noch keine Kommentare. Absatz antippen und Philo im Chat sagen, was du notieren willst."
+                     renaming={renaming} confirmDelete={confirmDelete} signedIn loginReturn=""
+                     wholeLabel={wholeLabel} onJump={jumpTo}
+                     onOpen={(c) => setExpandedId((id) => (id === c.id ? null : c.id))}
+                     onCardMenu={(e, c, key) => {
+                       setMenu(null);
+                       const r = e.currentTarget.getBoundingClientRect();
+                       setCardMenu({ x: r.left, y: r.bottom + 4, comment: c, key });
+                     }}
+                     onRenameDone={renameDone} onDelete={deleteDone} />
       </aside>
       <div className="backdrop" onClick={() => setSidebarOpen(false)} />
 
@@ -400,7 +371,7 @@ export default function FullReader(props: Props) {
                     <button type="button" className="c-mark" title={`${cs.length} ${cs.length === 1 ? "Kommentar" : "Kommentare"}`}
                             onClick={(e: RMouseEvent) => {
                               e.stopPropagation();
-                              setSidebarOpen(true); setTab("list"); props.onSelect(p.id);
+                              setSidebarOpen(true); props.onSelect(p.id);
                               if (cs.length === 1) setExpandedId(cs[0].id);
                             }}>
                       <Bubble w={2} />{cs.length}
@@ -421,8 +392,7 @@ export default function FullReader(props: Props) {
       {props.notice && <p className="mr-notice mr-toast" role="status">{props.notice}</p>}
 
       {menu && (
-        <ContextMenu pos={menu} head={menuHead()} selection={false} settings="app"
-                     onProtocol={() => { setMenu(null); openProtocol(); }} />
+        <ContextMenu pos={menu} head={menuHead()} selection={false} settings="app" />
       )}
       {cardMenu && (
         <CardMenu pos={cardMenu} title={cardMenu.comment.title ?? "Ohne Titel"}

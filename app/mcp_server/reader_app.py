@@ -264,7 +264,7 @@ async def get_chapter(
 
 
 # ---------------------------------------------------------------------------
-# Comments and protocol for the reader view (app only).
+# Comments for the reader view (app only; Philo keeps the protocol in the background).
 # Same shapes as the web API (app/api/web_api.py), same repository, and the
 # user is the connector's token subject: the view never holds a token.
 # ---------------------------------------------------------------------------
@@ -387,34 +387,6 @@ async def delete_comment(comment_id: str) -> dict[str, Any]:
         return _NOT_SIGNED_IN
     result = await asyncio.to_thread(repo.delete_comment, get_engine(), uid, comment_id)
     return {"ok": True} if result.get("ok") else _err(result)
-
-
-async def protocol(
-    source_id: str,
-    segment: str,
-    append: str | None = None,
-    from_paragraph_id: str | None = None,
-) -> dict[str, Any]:
-    """Read the protocol of a chapter; with ``append`` add a note first."""
-    from app.db.session import get_engine
-    from app.services import comments_repository as repo
-
-    uid = _user()
-    if not uid:
-        return _NOT_SIGNED_IN
-    engine = get_engine()
-    try:
-        seg = await asyncio.to_thread(_segment, source_id, segment)
-        if append and append.strip():
-            await asyncio.to_thread(
-                repo.append_protocol, engine, uid,
-                source_id=source_id, segment_index=seg, entry_type="note", content=append.strip(),
-                from_paragraph_id=from_paragraph_id, to_paragraph_id=from_paragraph_id,
-            )
-    except repo.CommentError as err:
-        return _err(err)
-    entries = await asyncio.to_thread(repo.list_protocol, engine, uid, source_id, seg)
-    return {"source_id": source_id, "segment_index": seg, "entries": entries}
 
 
 # ---------------------------------------------------------------------------
