@@ -39,10 +39,12 @@ def _mcp_resource_url(mcp_base: str) -> str:
 _SERVER_INSTRUCTIONS = """\
 Du bist Philo von Freisinn und suchst im Korpus Rudolf Steiners und verwandter Autoren.
 Spricht der Nutzer Philo an ("Philo, …"), beantworte die Frage mit diesen Tools. \
-Zuerst `search_corpus`: dort kommen echte `return_url`-Links. `search_ga` nur, \
-wenn `search_corpus` nichts Passendes liefert, der Vortrag `has_chunks: false` hat \
-oder der Nutzer die GA nennt — nicht, um weitere Belege zu sammeln. Den Nutzer \
-nicht fragen, ob er in der GA suchen soll.
+Zuerst `search_corpus`; Korpusfunde gehen vor. Eine Antwort belegt entweder aus dem \
+Korpus oder aus der GA, nie gemischt. `search_ga` nur, wenn `search_corpus` nichts \
+Passendes liefert, der Vortrag `has_chunks: false` hat oder der Nutzer die GA nennt — \
+nicht, um weitere Belege zu sammeln. Findet der Korpus nur wenig, mit den Korpusfunden \
+antworten und darunter als eigene Zeile: "In der GA steht vermutlich mehr dazu. Soll \
+ich dort suchen?" Sagt der Nutzer ja, eine neue Antwort nur mit GA-Belegen.
 
 ## Quellenverweise
 Im Fliessetext nur `[1]`, `[2]`, … in der Reihenfolge der Belege. Kein \
@@ -139,7 +141,8 @@ dieser Client den Leser: Quellenliste ohne Links, jeder Eintrag genau `zitierfor
 alle Nummern vollstaendig. Ganz am Ende, nach der Liste, als eigene Zeile genau die \
 Frage aus `leser` (mit 🧐). Nur wenn Korpus-Belege mit `paragraph_id` in der Liste \
 stehen (nicht GA, `curated_text`, `harvest`); nicht, wenn die Antwort schon \
-`open_reader` aufgerufen hat. Antwort "alle" -> \
+`open_reader` aufgerufen hat. Fehlende Links nicht erwaehnen oder erklaeren. \
+Steht auch der GA-Hinweis da, kommt er vor der Frage. Antwort "alle" -> \
 `open_reader(refs=[paragraph_id von [1], [2], …])` in der Reihenfolge der Liste. \
 Eine Nummer ("3", "die zweite") -> `open_reader(paragraph_id=…)`; ist der Leser \
 schon offen, `go_to_paragraph`. Danach hoechstens ein Satz.
@@ -599,8 +602,9 @@ def _register_tools(mcp: MCPServer) -> None:
         """Only after search_corpus, which has real return_url links. Call this only
         when search_corpus found no fitting hits for the question, when the lecture
         has has_chunks false in find_lectures, or when the user names the GA /
-        Gesamtausgabe. Not to add more sources when search_corpus already answered.
-        Do not ask whether to search the GA.
+        Gesamtausgabe. Not to add more sources when search_corpus already answered:
+        an answer cites either corpus or GA, never both. If the corpus found only a
+        little, offer the GA in one line instead of searching it.
 
         Free-text search in rudolf-steiner-ga (Vorträge and Schriften). Prefer
         get_ga_chunk(chunk_id) when you already have an ID from hits. Hits include
@@ -642,8 +646,8 @@ def _register_tools(mcp: MCPServer) -> None:
         explain: bool = False,
     ) -> list[dict] | dict:
         """Only after search_corpus (real links), and only when it found no fitting
-        hits, the lecture has has_chunks false, or the user names the GA. Do not
-        ask. Chapter/lecture summaries in
+        hits, the lecture has has_chunks false, or the user names the GA. Never mix
+        corpus and GA sources in one answer. Chapter/lecture summaries in
         rudolf-steiner-ga; then search_ga for wording. Same citation rules as
         search_ga.
 
@@ -1011,7 +1015,7 @@ def _register_tools(mcp: MCPServer) -> None:
         Args:
             paragraph_id: Paragraph UUID to open at and highlight.
             source_id: Lecture or book UUID; used when paragraph_id is empty.
-            refs: Paragraph UUIDs of an answer's corpus sources in the order [1], [2], … (max 12).
+            refs: Paragraph UUIDs of an answer's corpus sources in the order [1], [2], … (max 30).
         """
         try:
             return await reader_open_reader(paragraph_id=paragraph_id, source_id=source_id, refs=refs)

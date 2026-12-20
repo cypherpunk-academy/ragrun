@@ -101,7 +101,7 @@ async def _first_paragraph_id(source_id: str) -> str | None:
     return str(paras[0]["id"]) if paras else None
 
 
-MAX_REFS = 12
+MAX_REFS = 30
 
 
 async def _ref_entries(ids: list[str]) -> list[dict[str, Any]]:
