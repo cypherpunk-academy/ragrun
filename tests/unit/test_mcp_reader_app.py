@@ -172,9 +172,10 @@ def test_reader_note_tools_are_app_only():
     from app.mcp_server.server import _build_mcp_server
 
     tools = {t.name: t for t in asyncio.run(_build_mcp_server().list_tools())}
-    for name in ("reader_comments", "reader_save_comment", "reader_delete_comment", "reader_protocol",
+    for name in ("reader_comments", "reader_save_comment", "reader_delete_comment",
                  "reader_author", "reader_series"):
         assert tools[name].meta["ui"]["visibility"] == ["app"], name
+    assert "reader_protocol" not in tools  # the protocol runs in the background, the reader does not show it
 
 
 def test_reader_notes_need_the_connector_user(monkeypatch):
@@ -185,7 +186,6 @@ def test_reader_notes_need_the_connector_user(monkeypatch):
     assert asyncio.run(reader_app.list_comments("s", "1"))["code"] == "not_authenticated"
     assert asyncio.run(reader_app.save_comment(content="x"))["code"] == "not_authenticated"
     assert asyncio.run(reader_app.delete_comment("c"))["code"] == "not_authenticated"
-    assert asyncio.run(reader_app.protocol("s", "1"))["code"] == "not_authenticated"
 
 
 def test_reader_save_comment_sends_only_changed_fields(monkeypatch):

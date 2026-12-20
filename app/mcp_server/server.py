@@ -1121,21 +1121,6 @@ def _register_tools(mcp: MCPServer) -> None:
         except Exception as exc:
             return _tool_infra_error(exc)
 
-    @mcp.tool(name="reader_protocol", meta=APP_ONLY_META)
-    async def tool_reader_protocol(
-        source_id: str,
-        segment: str,
-        append: str | None = None,
-        from_paragraph_id: str | None = None,
-    ) -> dict:
-        """Read a chapter's study protocol; with append, add a note first (app only)."""
-        try:
-            return await _reader.protocol(
-                source_id=source_id, segment=segment, append=append, from_paragraph_id=from_paragraph_id,
-            )
-        except Exception as exc:
-            return _tool_infra_error(exc)
-
     @mcp.tool(name="get_handoff")
     async def tool_get_handoff(handoff_id: str) -> dict:
         """Retrieve a handoff from the Philo web reader.

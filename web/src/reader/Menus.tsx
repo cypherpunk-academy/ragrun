@@ -64,7 +64,7 @@ function Seg<T extends string>({ label, value, options, onChange }: {
  *  and there is no Philo client to choose. */
 export function ContextMenu({ pos, head, selection, onAsk, onComment, onProtocol, settings = "web" }: {
   pos: Pos; head: ReactNode; selection: boolean;
-  onAsk?: () => void; onComment?: () => void; onProtocol: () => void;
+  onAsk?: () => void; onComment?: () => void; onProtocol?: () => void;
   settings?: "web" | "app";
 }) {
   const web = settings === "web";
@@ -76,8 +76,8 @@ export function ContextMenu({ pos, head, selection, onAsk, onComment, onProtocol
       <div className="menu-head">{head}</div>
       {onAsk && <Item icon="✦" label="Philo fragen" onClick={onAsk} />}
       {onComment && <Item icon="✎" label={selection ? "Kommentar zur Auswahl" : "Kommentar anlegen"} onClick={onComment} />}
-      <Item icon="☰" label="Protokoll" onClick={onProtocol} />
-      <div className="menu-sep" />
+      {onProtocol && <Item icon="☰" label="Protokoll" onClick={onProtocol} />}
+      {(onAsk || onComment || onProtocol) && <div className="menu-sep" />}
       <div className="menu-label">Einstellungen</div>
       {web && (
         <Seg label="Darstellung" value={theme} options={[["default", "Hell"], ["dark", "Dunkel"]]}
