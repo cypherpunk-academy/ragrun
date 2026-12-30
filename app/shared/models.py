@@ -72,6 +72,11 @@ class ChunkMetadata(BaseModel):
         description="Ranking used for scoring adjustments and curation workflows.",
     )
     text: Optional[str] = Field(None, description="Actual chunk text; stored separately when needed.")
+    embed_text: Optional[str] = Field(
+        None,
+        description="Text to embed and BM25-index instead of the chunk text (e.g. modern spelling). "
+        "Never shown; the chunk text stays the original.",
+    )
     content_hash: str = Field(..., description="SHA-256 of canonical text for dedupe.")
     created_at: datetime = Field(..., description="ISO timestamp when chunk was created.")
     updated_at: datetime = Field(..., description="ISO timestamp when metadata was last modified.")
@@ -276,6 +281,9 @@ class ChunkMetadata(BaseModel):
             data.pop("kurzfassung", None)
         if data.get("kuratiert") is not True:
             data.pop("kuratiert", None)
+        et = data.get("embed_text")
+        if not isinstance(et, str) or not et.strip():
+            data.pop("embed_text", None)
         return data
 
     @classmethod
@@ -351,6 +359,13 @@ class ChunkRecord(BaseModel):
         None,
         description="Vector embedding (filled post-embedding step).",
     )
+
+    @property
+    def index_text(self) -> str:
+        """Text for dense and BM25 vectors: ``embed_text`` when present, else the text."""
+
+        alt = self.metadata.embed_text
+        return alt if alt and alt.strip() else self.text
 
     @classmethod
     def from_dict(cls, payload: dict) -> "ChunkRecord":

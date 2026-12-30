@@ -47,6 +47,11 @@ def _metadata_meaning(col: ColumnElement) -> ColumnElement:
     return col.op("-")(literal(list(_METADATA_IGNORE_KEYS), type_=ARRAY(Text())))
 
 
+def _embed_text(col: ColumnElement) -> ColumnElement:
+    """Alternative index text in the JSONB metadata (NULL when absent)."""
+    return col.op("->>")(literal("embed_text", type_=Text()))
+
+
 def _payload_has_reference_list(col: ColumnElement) -> ColumnElement:
     """True when upsert payload carries a JSON array (incl. []).
 
@@ -127,7 +132,7 @@ class RagChunksRepository:
         *,
         default_scope: str | None = None,
     ) -> None:
-        """Insert or update chunks. Resets embedded_at when content_hash changes."""
+        """Insert or update chunks. Resets embedded_at when content_hash or embed_text changes."""
 
         chunk_list = list(chunks)
         if not chunk_list:
@@ -205,7 +210,12 @@ class RagChunksRepository:
                     "deprecated_at": None,
                     "embedded_at": case(
                         (
-                            rag_chunks_table.c.content_hash != excluded.content_hash,
+                            or_(
+                                rag_chunks_table.c.content_hash != excluded.content_hash,
+                                _embed_text(rag_chunks_table.c.metadata).is_distinct_from(
+                                    _embed_text(excluded.metadata)
+                                ),
+                            ),
                             None,
                         ),
                         else_=rag_chunks_table.c.embedded_at,

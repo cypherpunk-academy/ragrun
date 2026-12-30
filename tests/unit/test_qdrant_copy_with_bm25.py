@@ -36,3 +36,11 @@ def test_target_point_can_keep_old_sparse_slot():
 def test_target_point_without_text_has_no_bm25():
     out = copy_mod.target_point(_src(""), keep_text_sparse=False)
     assert "bm25" not in out["vector"]
+
+
+def test_target_point_reuses_bm25_vector_when_indexed_from_embed_text():
+    src = _src("Juristerey")
+    src["payload"]["embed_text_hash"] = "abc"
+    src["vector"]["bm25"] = {"indices": [7], "values": [1.0]}
+    out = copy_mod.target_point(src, keep_text_sparse=False)
+    assert out["vector"]["bm25"] == {"indices": [7], "values": [1.0]}

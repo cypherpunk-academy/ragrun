@@ -1,6 +1,7 @@
 """Core ingestion service used by Phase 3 endpoints."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import time
@@ -167,7 +168,7 @@ class IngestionService:
         else:
             _passage_prefix = prefix_passage
         texts = [
-            (_passage_prefix + self._prepare_embedding_text(chunk.text))
+            (_passage_prefix + self._prepare_embedding_text(chunk.index_text))
             for chunk in to_embed
         ]
         embeddings: Sequence[Sequence[float]] = []
@@ -230,11 +231,7 @@ class IngestionService:
         if changed_payload_only:
             payload_updates = []
             for chunk in changed_payload_only:
-                payload = chunk.metadata.model_dump(mode="json")
-                payload["text"] = chunk.text
-                payload["chunk_id"] = chunk.metadata.chunk_id
-                payload["source_id"] = chunk.metadata.source_id
-                payload["content_hash"] = chunk.metadata.content_hash
+                payload = self._qdrant_payload(chunk)
                 payload_updates.append(
                     {
                         "id": str(uuid5(NAMESPACE_DNS, chunk.metadata.chunk_id)),
@@ -436,6 +433,9 @@ class IngestionService:
                 continue
             prev_hash = existing.get("content_hash")
             prev_type = existing.get("chunk_type")
+            if existing.get("embed_text_hash") != self._embed_text_hash(chunk):
+                changed_embed.append(chunk)
+                continue
             if (
                 isinstance(prev_hash, str)
                 and prev_hash == chunk.metadata.content_hash
@@ -501,6 +501,29 @@ class IngestionService:
                 return False
         return True
 
+    @staticmethod
+    def _embed_text_hash(chunk: ChunkRecord) -> str | None:
+        """Hash of the alternative index text, None when the chunk text itself is indexed."""
+
+        if chunk.index_text == chunk.text:
+            return None
+        return hashlib.sha1(chunk.index_text.encode("utf-8")).hexdigest()
+
+    @classmethod
+    def _qdrant_payload(cls, chunk: ChunkRecord) -> dict[str, object]:
+        """Payload with the original text. Of ``embed_text`` only the hash is kept, so
+        searches never return it but a change still triggers re-embedding."""
+
+        payload = chunk.metadata.model_dump(mode="json", exclude={"embed_text"})
+        payload["text"] = chunk.text
+        payload["chunk_id"] = chunk.metadata.chunk_id
+        payload["source_id"] = chunk.metadata.source_id
+        payload["content_hash"] = chunk.metadata.content_hash
+        embed_hash = cls._embed_text_hash(chunk)
+        if embed_hash is not None:
+            payload["embed_text_hash"] = embed_hash
+        return payload
+
     def _build_qdrant_points(
         self,
         chunks: Sequence[ChunkRecord],
@@ -512,15 +535,11 @@ class IngestionService:
         """Convert chunk records into Qdrant point payloads.
 
         ``bm25`` adds the Qdrant-side BM25 document (slot ``bm25``) built from
-        the normalized chunk text.
+        the normalized index text (``embed_text`` when present).
         """
 
         for i, (chunk, vector) in enumerate(zip(chunks, embeddings)):
-            payload = chunk.metadata.model_dump(mode="json")
-            payload["text"] = chunk.text
-            payload["chunk_id"] = chunk.metadata.chunk_id
-            payload["source_id"] = chunk.metadata.source_id
-            payload["content_hash"] = chunk.metadata.content_hash
+            payload = self._qdrant_payload(chunk)
 
             point_uuid = uuid5(NAMESPACE_DNS, chunk.metadata.chunk_id)
 
@@ -533,7 +552,7 @@ class IngestionService:
             if sparse_vectors is not None and i < len(sparse_vectors):
                 vectors[SparseEmbedder.VECTOR_NAME] = sparse_vectors[i]
             if bm25:
-                index_text = normalize_index_text(chunk.text)
+                index_text = normalize_index_text(chunk.index_text)
                 if index_text.strip():
                     vectors[BM25_VECTOR] = bm25_document(index_text)
             point["vector"] = vectors if len(vectors) > 1 else list(vector)
