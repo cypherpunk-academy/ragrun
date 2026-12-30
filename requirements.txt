@@ -24,3 +24,4 @@ sse-starlette>=2.0
 
 # Iter. 2: persistente Threads via Postgres
 # langgraph-checkpoint-postgres>=2.0
+regex>=2024.4.16
