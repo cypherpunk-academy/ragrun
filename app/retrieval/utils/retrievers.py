@@ -9,10 +9,13 @@ import time
 from typing import Iterable, List, Mapping, Sequence, Tuple, cast
 
 from app.config import settings
+from app.infra.bm25_native import BM25_VECTOR
 from app.infra.embedding_client import EmbeddingClient
 from app.infra.qdrant_client import QdrantClient
 from app.infra.sparse_embedder import SparseEmbedder
 from app.retrieval.models import RetrievedSnippet
+from app.retrieval.utils.query_spelling import with_modern_spelling
+from app.retrieval.utils.word_variants import with_word_variants
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +181,20 @@ async def dense_retrieve(
     return capped
 
 
+# Collections known to have the native slot. It cannot be added later, but a
+# collection can be rebuilt with it, so a missing slot is looked up again.
+_native_bm25_collections: set[str] = set()
+
+
+async def _has_native_bm25(qdrant_client: QdrantClient, collection: str) -> bool:
+    if collection in _native_bm25_collections:
+        return True
+    if BM25_VECTOR not in await qdrant_client.sparse_vector_names(collection):
+        return False
+    _native_bm25_collections.add(collection)
+    return True
+
+
 async def _sparse_points(
     *,
     lex: str,
@@ -187,10 +204,16 @@ async def _sparse_points(
     sparse_embedder: SparseEmbedder | None,
     filter_: Mapping[str, object] | None,
 ) -> list[Mapping[str, object]]:
-    """Run the BM25 branch: Qdrant-native German BM25 or fastembed vectors."""
+    """Run the BM25 branch: Qdrant-native German BM25 or fastembed vectors.
 
-    if getattr(settings, "bm25_native", False):
-        coll = collection + (getattr(settings, "bm25_collection_suffix", "") or "")
+    Collections built before the native slot existed keep using their fastembed
+    vectors. The query is searched as typed, in modern spelling and
+    with the word variants listed in ragkeep.
+    """
+
+    lex = with_word_variants(with_modern_spelling(lex))
+    coll = collection + (getattr(settings, "bm25_collection_suffix", "") or "")
+    if getattr(settings, "bm25_native", False) and await _has_native_bm25(qdrant_client, coll):
         return list(
             await qdrant_client.search_bm25_points(coll, lex, limit=limit, filter_=filter_)
             or []
