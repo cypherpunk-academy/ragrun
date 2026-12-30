@@ -41,7 +41,7 @@ class VectorChunksRepository:
                     "text": chunk.text,
                     "created_at": metadata.created_at,
                     "updated_at": metadata.updated_at,
-                    "metadata": metadata.model_dump(mode="json"),
+                    "metadata": metadata.model_dump(mode="json", exclude={"embed_text"}),
                     "references": metadata.references,
                 }
             )

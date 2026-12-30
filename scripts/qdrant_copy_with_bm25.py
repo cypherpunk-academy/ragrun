@@ -91,8 +91,14 @@ def target_point(point: dict[str, Any], *, keep_text_sparse: bool) -> dict[str, 
     vectors: dict[str, Any] = {"": dense}
     if keep_text_sparse and isinstance(vec, dict) and vec.get(OLD_SPARSE):
         vectors[OLD_SPARSE] = vec[OLD_SPARSE]
-    text = (point.get("payload") or {}).get("text")
-    if isinstance(text, str):
+    payload = point.get("payload") or {}
+    text = payload.get("text")
+    if payload.get("embed_text_hash"):
+        # Indexed from embed_text, which is not in the payload: reuse the vector, never the text.
+        if not (isinstance(vec, dict) and vec.get(BM25_VECTOR)):
+            raise SystemExit(f"point {point['id']} has embed_text but no bm25 vector; re-embed it")
+        vectors[BM25_VECTOR] = vec[BM25_VECTOR]
+    elif isinstance(text, str):
         index_text = normalize_index_text(text)
         if index_text.strip():
             vectors[BM25_VECTOR] = bm25_document(index_text)
