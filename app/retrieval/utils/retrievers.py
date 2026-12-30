@@ -15,6 +15,7 @@ from app.infra.qdrant_client import QdrantClient
 from app.infra.sparse_embedder import SparseEmbedder
 from app.retrieval.models import RetrievedSnippet
 from app.retrieval.utils.query_spelling import with_modern_spelling
+from app.retrieval.utils.word_variants import with_word_variants
 
 logger = logging.getLogger(__name__)
 
@@ -206,10 +207,11 @@ async def _sparse_points(
     """Run the BM25 branch: Qdrant-native German BM25 or fastembed vectors.
 
     Collections built before the native slot existed keep using their fastembed
-    vectors. The query is searched as typed and in modern spelling.
+    vectors. The query is searched as typed, in modern spelling and
+    with the word variants listed in ragkeep.
     """
 
-    lex = with_modern_spelling(lex)
+    lex = with_word_variants(with_modern_spelling(lex))
     coll = collection + (getattr(settings, "bm25_collection_suffix", "") or "")
     if getattr(settings, "bm25_native", False) and await _has_native_bm25(qdrant_client, coll):
         return list(

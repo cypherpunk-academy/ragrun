@@ -28,6 +28,7 @@ RUN git clone --depth=1 --no-tags \
     test -f /tmp/ragkeep/assistants/philo-von-freisinn/prompts/instruction.prompt && \
     mkdir -p ./ragkeep && \
     cp -r /tmp/ragkeep/assistants ./ragkeep/assistants && \
+    { [ ! -f /tmp/ragkeep/wortvarianten.yaml ] || cp /tmp/ragkeep/wortvarianten.yaml ./ragkeep/; } && \
     rm -rf /tmp/ragkeep
 
 COPY entrypoint.sh ./entrypoint.sh
